@@ -1,0 +1,17 @@
+{
+  "name": "reclaim",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild web/src/app.ts --bundle --minify --target=es2022 --outfile=web/public/app.js",
+    "check": "tsc --noEmit",
+    "dev": "npm run build && go run ./cmd/reclaim",
+    "test": "go test ./...",
+    "test:e2e": "npm run build && node --test tests/browser.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.64.1",
+    "typescript": "6.0.3"
+  }
+}

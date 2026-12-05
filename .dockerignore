@@ -1,0 +1,6 @@
+.git
+.github
+data
+node_modules
+reclaim
+web/public/app.js
