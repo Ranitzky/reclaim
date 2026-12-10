@@ -23,9 +23,9 @@ RUN apk add --no-cache ca-certificates \
     && mkdir -p /data && chown reclaim:reclaim /data && chmod 700 /data
 COPY --from=build /out/reclaim /usr/local/bin/reclaim
 USER 10001:10001
-ENV RECLAIM_ADDR=:8080 RECLAIM_DATA=/data TZ=Europe/Berlin
+ENV RECLAIM_ADDR=:7575 RECLAIM_DATA=/data TZ=Europe/Berlin
 VOLUME ["/data"]
-EXPOSE 8080
+EXPOSE 7575
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
-    CMD wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1
+    CMD wget -q -O /dev/null http://127.0.0.1:7575/healthz || exit 1
 ENTRYPOINT ["/usr/local/bin/reclaim"]

@@ -4,7 +4,7 @@ services:
     container_name: reclaim
     user: "${PUID:-99}:${PGID:-100}"
     ports:
-      - "${RECLAIM_PORT:-8080}:8080"
+      - "${RECLAIM_PORT:-7575}:7575"
     environment:
       TZ: ${TZ:-Europe/Berlin}
     volumes:
@@ -13,5 +13,5 @@ services:
     security_opt:
       - no-new-privileges:true
     labels:
-      net.unraid.docker.webui: "http://[IP]:[PORT:8080]/"
+      net.unraid.docker.webui: "http://[IP]:[PORT:7575]/"
       net.unraid.docker.icon: "https://raw.githubusercontent.com/Ranitzky/reclaim/main/web/public/icon-192.png"

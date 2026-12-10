@@ -3,7 +3,7 @@ services:
     image: reclaim:latest
     build: .
     ports:
-      - "${RECLAIM_PORT:-8080}:8080"
+      - "${RECLAIM_PORT:-7575}:7575"
     environment:
       TZ: ${TZ:-Europe/Berlin}
     restart: unless-stopped

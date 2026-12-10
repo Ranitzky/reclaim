@@ -10,7 +10,7 @@ Reclaim is a self-hosted return tracker for one person. Create a return for each
 docker compose up --build -d
 ```
 
-Open [localhost:8080](http://localhost:8080) and choose password protection or passwordless access. Reclaim supplies one HTTP service. Use HTTPS through your reverse proxy to sign in securely and install the app on a phone. Preserve the request's host and set `X-Forwarded-Proto: https` at the proxy.
+Open [localhost:7575](http://localhost:7575) and choose password protection or passwordless access. Reclaim supplies one HTTP service. Use HTTPS through your reverse proxy to sign in securely and install the app on a phone. Preserve the request's host and set `X-Forwarded-Proto: https` at the proxy.
 
 The Dockerfile supports Linux AMD64 and ARM64. Compose builds for the local architecture. To build one local tag for both architectures with a multi-platform image store:
 
@@ -22,11 +22,7 @@ The container runs as UID/GID 10001 and stores everything in `/data`. The Compos
 
 ### Unraid
 
-Pushes to `main` and `v*` tags build and publish multi-architecture images (`linux/amd64`, `linux/arm64`) to `ghcr.io/ranitzky/reclaim`. If the package is private, log in on Unraid first with a GitHub personal access token that has `read:packages`:
-
-```sh
-echo "<GITHUB_PAT>" | docker login ghcr.io -u Ranitzky --password-stdin
-```
+Pushes to `main` and `v*` tags build and publish multi-architecture images (`linux/amd64`, `linux/arm64`) to `ghcr.io/ranitzky/reclaim`.
 
 Create the persistent appdata directory with Unraid's default `nobody:users` (`99:100`) ownership before starting the container (prefer a cache-only/exclusive `appdata` share or `/mnt/cache/appdata/reclaim` for SQLite WAL performance):
 
@@ -106,4 +102,4 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-By default, local development uses `./data` and port 8080. Set `RECLAIM_DATA` or `RECLAIM_ADDR` to override either.
+By default, local development uses `./data` and port 7575. Set `RECLAIM_DATA` or `RECLAIM_ADDR` to override either.

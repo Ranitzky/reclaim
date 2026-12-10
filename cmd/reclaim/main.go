@@ -43,7 +43,7 @@ func run() error {
 		a.RunReminders(ctx)
 	}()
 	server := &http.Server{
-		Addr: env("RECLAIM_ADDR", ":8080"), Handler: a,
+		Addr: env("RECLAIM_ADDR", ":7575"), Handler: a,
 		ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second,
 	}
 	result := make(chan error, 1)
