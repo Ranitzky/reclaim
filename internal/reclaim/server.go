@@ -83,7 +83,7 @@ func (a *App) routes(assets fs.FS) http.Handler {
 		"POST /api/login": a.login, "POST /api/logout": a.logout,
 	}
 	owner := map[string]endpoint{
-		"PUT /api/settings": a.updateSettings, "PUT /api/access": a.updateAccess,
+		"PUT /api/settings": a.updateSettings, "PATCH /api/settings": a.updateSettings, "PUT /api/access": a.updateAccess,
 		"GET /api/tokens": a.tokens, "POST /api/tokens": a.createToken, "DELETE /api/tokens/{id}": a.deleteToken,
 		"GET /api/channels": a.channels, "PUT /api/channels/{kind}": a.saveChannel,
 		"DELETE /api/channels/{kind}": a.deleteChannel, "POST /api/channels/{kind}/test": a.testChannel,
@@ -625,15 +625,29 @@ func (a *App) updateReminder(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (a *App) updateSettings(w http.ResponseWriter, r *http.Request) error {
+	var payload json.RawMessage
+	if err := decode(w, r, &payload); err != nil {
+		return err
+	}
+	if len(payload) == 0 || payload[0] != '{' {
+		return invalid("input")
+	}
+	a.store.lock.Lock()
+	defer a.store.lock.Unlock()
 	var input settings
-	if err := decode(w, r, &input); err != nil {
+	if r.Method == http.MethodPatch {
+		var err error
+		input, err = a.config()
+		if err != nil {
+			return err
+		}
+	}
+	if err := decodeReader(bytes.NewReader(payload), &input); err != nil {
 		return err
 	}
 	if err := validateSettings(input); err != nil {
 		return err
 	}
-	a.store.lock.Lock()
-	defer a.store.lock.Unlock()
 	if err := a.store.putConfig("settings", input); err != nil {
 		return err
 	}

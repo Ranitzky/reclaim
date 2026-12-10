@@ -24,7 +24,9 @@ The container runs as UID/GID 10001 and stores everything in `/data`. The Compos
 
 The returns overview shows how much is outstanding and how much is overdue, grouped by currency. Overdue parcels appear under **Follow up now**. The remaining parcels show their next reminder under **Awaiting refunds**. Search by description, merchant, order number, carrier, or tracking number. Select the overdue subtotal to focus on overdue parcels.
 
-Choose Light, Dark, or System setting under **Settings → Appearance**. The choice applies immediately and is saved in this browser. Reclaim follows the device by default. Light mode uses the landing page's lime accent. Dark mode uses violet surfaces and an apricot accent. The app header, favicon, and home screen icon use the landing page's return arrow.
+Open **Settings** with the gear in the header. The overlay keeps your current list and search in place. Language applies as soon as you select it and is saved on the server. Expand **Reminders** to change the schedule and save it there. Channel setup, access settings, ZIP preview, and token actions open within the same overlay. Use **Back** to return to the expanded section.
+
+Choose Light, Dark, or System setting in the overlay. The choice applies immediately and is saved in this browser. Reclaim follows the device by default. Light mode uses the landing page's lime accent. Dark mode uses violet surfaces and an apricot accent. The app header, favicon, and home screen icon use the landing page's return arrow.
 
 - Create a return with a short description. Reclaim defaults to today's drop-off date. Add the date printed on the receipt if you log the parcel later.
 - Photograph the receipt, upload images or PDFs, or reuse a receipt already attached to another parcel. Each file can be up to 20 MiB and each upload up to 100 MiB. If your phone has no connection to Reclaim, use its camera and upload the photo later.

@@ -56,6 +56,7 @@ export const words = {
   saveAccess: ["Save access settings", "Zugriff speichern"],
   close: ["Close", "Schließen"],
   cancel: ["Cancel", "Abbrechen"],
+  done: ["Done", "Fertig"],
   saved: ["Saved", "Gespeichert"],
   deleted: ["Deleted", "Gelöscht"],
   description: ["Description", "Beschreibung"],

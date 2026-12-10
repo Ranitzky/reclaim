@@ -118,7 +118,7 @@ test("capture mobile receipts, track a partial payment and archive the full refu
   await page.close();
 });
 
-test("download and preview a ZIP, switch language and issue a script token", async () => {
+test("keep the return list in place while using the settings overlay", async () => {
   const page = await browser.newPage({locale: "de-DE", baseURL: url, viewport: {width: 1280, height: 900}});
   page.setDefaultTimeout(7500);
   const bootstrap = await page.request.get(url + "/api/bootstrap");
@@ -131,30 +131,85 @@ test("download and preview a ZIP, switch language and issue a script token", asy
   const count = (await all.json()).length;
   await page.goto(url);
   await page.getByRole("heading", {name: "Auf Erstattung warten"}).waitFor();
+  await page.getByRole("searchbox").fill("ZIP test");
   await page.getByRole("button", {name: /ZIP test/}).waitFor();
+  const settings = page.locator("#settings-dialog");
+  const detail = settings.locator("#settings-detail");
+  const reminders = settings.locator("#reminder-settings");
+  const channels = settings.locator("#channels");
+  const data = settings.locator("#settings-data");
+  const tokens = settings.locator("#settings-tokens");
   await page.locator("nav").getByRole("button", {name: "Einstellungen", exact: true}).click();
+  await settings.getByRole("heading", {name: "Einstellungen", exact: true}).waitFor();
+  assert.equal(await settings.locator("details[open]").count(), 0);
+  assert.equal(await settings.getByRole("button", {name: "Speichern", exact: true}).count(), 0);
+
+  await channels.locator("summary").click();
+  await channels.getByRole("listitem").filter({hasText: "Pushover"}).getByRole("button", {name: "Einstellungen"}).click();
+  await detail.getByRole("heading", {name: "Pushover"}).waitFor();
+  await detail.getByLabel("Benutzerschlüssel").waitFor();
+  assert.equal(await page.locator("dialog[open]").count(), 1);
+  assert.equal(await channels.isVisible(), false);
+  await detail.getByRole("button", {name: "Zurück"}).click();
+  await channels.getByRole("listitem").filter({hasText: "Pushover"}).waitFor();
+
+  const access = settings.locator("#settings-access");
+  await access.locator("summary").click();
+  await access.getByRole("button", {name: "Zugriff speichern"}).click();
+  await detail.getByRole("heading", {name: "Zugriff"}).waitFor();
+  assert.equal(await page.locator("dialog[open]").count(), 1);
+  await page.keyboard.press("Escape");
+  await access.getByRole("button", {name: "Zugriff speichern"}).waitFor();
+
+  await data.locator("summary").click();
   const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("link", {name: "ZIP exportieren"}).click();
+  await settings.getByRole("link", {name: "ZIP exportieren"}).click();
   const downloaded = await downloadPromise;
   const file = join(directory, "export.zip");
   await downloaded.saveAs(file);
-  await page.getByLabel("ZIP importieren", {exact: true}).setInputFiles(file);
-  await page.getByRole("heading", {name: "Importvorschau"}).waitFor();
-  await page.getByText(new RegExp(`${count} identisch`)).waitFor();
-  await page.getByRole("dialog").getByRole("button", {name: "ZIP importieren", exact: true}).click();
-  await page.getByRole("dialog").waitFor({state: "hidden"});
+  await settings.getByLabel("ZIP importieren", {exact: true}).setInputFiles(file);
+  await detail.getByRole("heading", {name: "Importvorschau"}).waitFor();
+  await detail.getByText(new RegExp(`${count} identisch`)).waitFor();
+  assert.equal(await page.locator("dialog[open]").count(), 1);
+  await detail.getByRole("button", {name: "ZIP importieren", exact: true}).click();
+  await settings.getByRole("link", {name: "ZIP exportieren"}).waitFor();
 
-  await page.getByLabel("Sprache", {exact: true}).selectOption("en");
-  await page.getByRole("button", {name: "Speichern", exact: true}).click();
-  await page.getByRole("heading", {name: "Settings", exact: true}).waitFor();
-  await page.getByLabel("Token name").fill("test script");
-  await page.getByRole("button", {name: "Create token"}).click();
-  const raw = await page.getByRole("dialog").getByRole("textbox", {name: "API tokens"}).inputValue();
+  await reminders.locator("summary").click();
+  const originalSettings = (await (await page.request.get("/api/bootstrap")).json()).settings;
+  const nextFirstDays = originalSettings.firstDays + 1;
+  await reminders.getByLabel("Tage bis zur ersten Erinnerung").fill(String(nextFirstDays));
+  await reminders.getByRole("button", {name: "Speichern", exact: true}).waitFor();
+  await settings.getByLabel("Sprache", {exact: true}).selectOption("en");
+  await settings.getByRole("heading", {name: "Settings", exact: true}).waitFor();
+  assert.equal(await page.locator("html").getAttribute("lang"), "en");
+  assert.equal(await reminders.getByLabel("Days until first reminder").inputValue(), String(nextFirstDays));
+  assert.deepEqual((await (await page.request.get("/api/bootstrap")).json()).settings, {...originalSettings, language: "en"});
+  await reminders.getByRole("button", {name: "Save", exact: true}).click();
+  await reminders.getByRole("status").getByText("Saved").waitFor();
+  assert.deepEqual((await (await page.request.get("/api/bootstrap")).json()).settings, {
+    ...originalSettings, language: "en", firstDays: nextFirstDays,
+  });
+  await tokens.locator("summary").click();
+  assert.equal(await reminders.getAttribute("open"), null);
+  await tokens.getByLabel("Token name").fill("test script");
+  await tokens.getByRole("button", {name: "Create token"}).click();
+  const raw = await detail.getByRole("textbox", {name: "API tokens"}).inputValue();
+  assert.equal(await page.locator("dialog[open]").count(), 1);
   const headers = {Authorization: `Bearer ${raw}`};
   const response = await page.request.get("/api/parcels?q=ZIP%20test", {headers});
   assert.equal(response.status(), 200);
   assert.equal((await response.json()).length, 1);
   assert.equal((await page.request.get("/api/channels", {headers})).status(), 401);
+  await page.keyboard.press("Escape");
+  await tokens.getByRole("button", {name: "Create token"}).waitFor();
+  await tokens.getByRole("button", {name: "Revoke"}).click();
+  await detail.getByRole("button", {name: "Revoke"}).click();
+  await tokens.getByRole("button", {name: "Create token"}).waitFor();
+  assert.equal((await page.request.get("/api/parcels", {headers})).status(), 401);
+  await page.keyboard.press("Escape");
+  await settings.waitFor({state: "hidden"});
+  await page.waitForFunction(() => document.activeElement?.dataset.action === "nav-settings");
+  assert.equal(await page.getByRole("searchbox").inputValue(), "ZIP test");
   await page.close();
 });
 
@@ -238,7 +293,7 @@ test("group overdue and waiting parcels and keep receipt totals separate by curr
 });
 
 test("switch appearance immediately, persist it, and follow the system again", async () => {
-  const page = await browser.newPage({locale: "de-DE", colorScheme: "light", baseURL: url});
+  const page = await browser.newPage({...devices["Pixel 7"], locale: "de-DE", colorScheme: "light", baseURL: url});
   page.setDefaultTimeout(7500);
   const bootstrap = await page.request.get("/api/bootstrap");
   if ((await bootstrap.json()).setup) {
@@ -251,6 +306,7 @@ test("switch appearance immediately, persist it, and follow the system again", a
   async function openSettings() {
     await page.locator("nav").getByRole("button", {name: /^(Einstellungen|Settings)$/}).click();
     await appearance.waitFor();
+    assert.equal(await page.locator("#settings-dialog").evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth), true);
   }
   async function expectTheme(theme) {
     const dark = theme === "dark";

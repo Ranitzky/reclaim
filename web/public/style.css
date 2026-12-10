@@ -279,9 +279,30 @@ dd { margin: 3px 0 0; font-size: .87rem; overflow-wrap: anywhere; }
 .detail-list li { min-height: 46px; padding: 2px 0; border-bottom: 1px solid var(--line); }
 .detail-list li:last-child { border-bottom: 0; }
 .detail-section p { font-size: .85rem; }
-.settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 15px; }
-.settings-card { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 17px; display: grid; gap: 12px; }
-.settings-card p { font-size: .86rem; }
+#settings-dialog { width: min(calc(100% - 28px), 620px); --settings-inset: 20px; }
+#settings-dialog.wide { width: min(calc(100% - 28px), 780px); }
+.dialog-heading-with-back { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.dialog-heading-with-back button { flex: none; }
+.settings-general, .settings-section-body, .settings-footer { padding-inline: var(--settings-inset); }
+.settings-general { align-items: start; padding-block: 16px 14px; }
+.settings-section { border-top: 1px solid var(--line); }
+.settings-section summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 48px; padding-inline: var(--settings-inset); font-size: .95rem; list-style: none; cursor: pointer;
+}
+.settings-section summary::-webkit-details-marker { display: none; }
+.settings-section summary::after {
+  content: ""; flex: none; width: 7px; height: 7px;
+  border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+}
+.settings-section[open] summary::after { transform: rotate(225deg); }
+.settings-section summary:hover { background: var(--raised); }
+.settings-section summary:focus-visible { outline-offset: -3px; }
+.settings-section-body { display: grid; gap: 12px; padding-block: 5px 16px; }
+.settings-section-body p { font-size: .86rem; }
+[data-reminder-status] { margin-top: 0; }
+.settings-status { padding: 0 var(--settings-inset) 14px; }
+.settings-footer { display: flex; justify-content: flex-end; border-top: 1px solid var(--line); padding-block: 7px; }
 .channel-list small { margin-top: 3px; }
 .channel-list li { padding: 7px 0; }
 .import-conflict dl { display: grid; gap: 7px; margin-top: 10px; }
@@ -291,7 +312,7 @@ dd { margin: 3px 0 0; font-size: .87rem; overflow-wrap: anywhere; }
   .focus-area { grid-template-columns: minmax(160px, .71fr) minmax(0, 1fr); gap: 11px; }
   .receipt-total { font-size: clamp(2rem, 5.8vw, 2.75rem); }
   .refund-receipt { min-height: 220px; }
-  .quiet-cards, .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quiet-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 520px) {
   .header-content { grid-template-columns: 1fr auto; gap: 4px 8px; padding: 9px 12px 4px; }
@@ -309,7 +330,8 @@ dd { margin: 3px 0 0; font-size: .87rem; overflow-wrap: anywhere; }
   .receipt-footer { padding-top: 6px; }
   .due-card { min-height: 109px; }
   .waiting-section { margin-top: 13px; }
-  .quiet-cards, .settings-grid { grid-template-columns: 1fr; }
+  .quiet-cards { grid-template-columns: 1fr; }
+  #settings-dialog { --settings-inset: 15px; }
   .notice { align-items: start; }
   dialog { max-height: 92dvh; }
   .dialog-body { padding: 15px; }

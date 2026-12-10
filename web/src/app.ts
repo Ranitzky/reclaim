@@ -1,9 +1,12 @@
 import {appearanceOptions, getAppearance, logoURL, setAppearance} from "./appearance";
 import {words, type Word} from "./copy";
-import type {Attachment, Bootstrap, Channel, ImportResult, Parcel, Payment, Token} from "./types";
+import type {Attachment, Bootstrap, Channel, ImportResult, Parcel, Payment, Settings, Token} from "./types";
 
 const root = document.querySelector<HTMLDivElement>("#app")!;
 const dialog = document.querySelector<HTMLDialogElement>("#dialog")!;
+const settingsDialog = document.querySelector<HTMLDialogElement>("#settings-dialog")!;
+const settingsOverview = document.querySelector<HTMLDivElement>("#settings-overview")!;
+const settingsDetail = document.querySelector<HTMLDivElement>("#settings-detail")!;
 const toast = document.querySelector<HTMLDivElement>("#toast")!;
 const lang = () => boot?.settings.language || (navigator.language.startsWith("de") ? "de" : "en");
 const t = (key: Word) => words[key][lang() === "de" ? 1 : 0];
@@ -14,11 +17,13 @@ let boot: Bootstrap;
 let items: Parcel[] = [];
 let channels: Record<string, Channel> = {};
 let tokens: Token[] = [];
-let page: "open" | "archive" | "settings" = "open";
+let page: "open" | "archive" = "open";
 let onlyDue = false;
 let query = "";
 let toastTimer: ReturnType<typeof setTimeout>;
 let trigger: HTMLElement | null = null;
+let settingsTrigger: HTMLElement | null = null;
+let settingsBack: (() => void) | null = null;
 
 const errors: Record<string, Word> = {
   network: "offline", conflict: "conflict", unauthorized: "unauthorized", login: "loginError",
@@ -52,7 +57,9 @@ async function api<T>(url: string, method = "GET", data?: object, revision?: str
 
 function notice(message: string) {
   clearTimeout(toastTimer);
-  const inside = dialog.open ? dialog.querySelector<HTMLElement>("[data-dialog-status]") : null;
+  const activeSettings = settingsOverview.hidden ? settingsDetail : settingsOverview;
+  const activeDialog = dialog.open ? dialog : settingsDialog.open ? activeSettings : null;
+  const inside = activeDialog?.querySelector<HTMLElement>("[data-dialog-status]");
   if (inside) {
     toast.classList.remove("visible");
     inside.textContent = message;
@@ -76,7 +83,7 @@ function formSubmit(form: HTMLFormElement, action: (data: FormData) => Promise<v
     const button = form.querySelector<HTMLButtonElement>('[type="submit"]');
     if (button?.disabled) return;
     if (button) button.disabled = true;
-    const errorBox = form.querySelector(".error") ?? dialog.querySelector(".error") ?? toast;
+    const errorBox = form.querySelector(".error") ?? form.closest("dialog")?.querySelector(".error") ?? toast;
     if (errorBox !== toast) errorBox.textContent = "";
     try {
       await action(new FormData(form));
@@ -110,21 +117,45 @@ function click(parent: ParentNode, action: string, run: () => void | Promise<voi
   });
 }
 
+function dialogHeading(id: string, title: string, withBack = false) {
+  const heading = `<h2 id="${id}">${escape(title)}</h2>`;
+  return `<div class="dialog-head">${withBack ? `<div class="dialog-heading-with-back">
+    <button class="icon-close" type="button" data-action="settings-back" aria-label="${t("back")}">←</button>${heading}</div>` : heading}
+    <button class="icon-close" type="button" data-action="dismiss" aria-label="${t("close")}" autofocus>×</button></div>`;
+}
+
+function dialogBody(content: string) {
+  return `<div class="dialog-body">${content}<p class="dialog-status" data-dialog-status role="status"></p></div>`;
+}
+
 function modal(title: string, content: string, wide = false) {
   if (!dialog.open) trigger = document.activeElement as HTMLElement | null;
   dialog.classList.toggle("wide", wide);
-  dialog.innerHTML = `<div class="dialog-head"><h2 id="dialog-title">${escape(title)}</h2>
-    <button class="icon-close" type="button" data-action="dismiss" aria-label="${t("close")}">×</button></div>
-    <div class="dialog-body">${content}<p class="dialog-status" data-dialog-status role="status"></p></div>`;
+  dialog.innerHTML = dialogHeading("dialog-title", title) + dialogBody(content);
   click(dialog, "dismiss", () => dialog.close());
   if (!dialog.open) dialog.showModal();
   else target<HTMLElement>(dialog, ".icon-close").focus();
 }
 
 dialog.addEventListener("close", () => {
+  if (dialog.open) return;
   if (trigger?.isConnected) trigger.focus();
   dialog.innerHTML = "";
   trigger = null;
+});
+
+settingsDialog.addEventListener("cancel", event => {
+  if (!settingsBack) return;
+  event.preventDefault();
+  settingsBack();
+});
+
+settingsDialog.addEventListener("close", () => {
+  if (settingsDialog.open) return;
+  settingsOverview.innerHTML = "";
+  resetSettingsDetail();
+  (settingsTrigger?.isConnected ? settingsTrigger : root.querySelector<HTMLElement>('[data-action="nav-settings"]'))?.focus();
+  settingsTrigger = null;
 });
 
 function amountParts(value: number, currency: string) {
@@ -221,52 +252,47 @@ function renderAccess() {
   });
 }
 
-const nav = ["open", "archive", "settings"] as const;
+const nav = ["open", "archive"] as const;
 
-async function showSettings() {
+async function showSettings(section?: string) {
+  const opener = document.activeElement as HTMLElement | null;
   tokens = await api<Token[]>("/api/tokens");
-  page = "settings";
-  render();
+  if (settingsDialog.open || dialog.open) return;
+  settingsTrigger = opener;
+  renderSettings(section);
+  settingsDialog.showModal();
+  if (section) document.getElementById(section)?.querySelector("summary")?.focus();
 }
 
 function render() {
   const title = page === "open" ? t("returns") : t(page);
   root.innerHTML = `<div class="shell">
     <header class="site-header"><div class="header-content">${brand()}
-      <nav aria-label="reclaim">${nav.map(key => `<button type="button" class="nav-link" data-action="nav-${key}" ${page === key ? 'aria-current="page"' : ""} ${key === "settings" ? `aria-label="${t(key)}" title="${t(key)}"` : ""}>
-        ${key === "settings" ? '<span aria-hidden="true">⚙</span>' : t(key === "open" ? "returns" : key)}
-      </button>`).join("")}</nav>
+      <nav aria-label="reclaim">${nav.map(key => `<button type="button" class="nav-link" data-action="nav-${key}" ${page === key ? 'aria-current="page"' : ""}>
+        ${t(key === "open" ? "returns" : key)}
+      </button>`).join("")}
+        <button type="button" class="nav-link" data-action="nav-settings" aria-haspopup="dialog" aria-controls="settings-dialog" aria-label="${t("settings")}" title="${t("settings")}"><span aria-hidden="true">⚙</span></button>
+      </nav>
       <button type="button" class="primary create" data-action="new"><span aria-hidden="true">+</span> ${t("new")}</button>
     </div></header>
     <main class="workspace">
       <header class="page-header"><h1>${title}</h1>
-        ${page === "settings" ? (boot.mode === "password" ? button("logout", "logout", "secondary") : "") :
-          `<label class="search"><span class="search-icon" aria-hidden="true"></span>
-            <input type="search" aria-label="${t("search")}" placeholder="${t("searchPlaceholder")}" value="${escape(query)}"></label>`}
+        <label class="search"><span class="search-icon" aria-hidden="true"></span>
+          <input type="search" aria-label="${t("search")}" placeholder="${t("searchPlaceholder")}" value="${escape(query)}"></label>
       </header>
       <div id="view"></div>
     </main></div>`;
   for (const key of nav) {
-    click(root, `nav-${key}`, async () => {
+    click(root, `nav-${key}`, () => {
       onlyDue = false;
       query = "";
-      if (key === "settings") {
-        await showSettings();
-        return;
-      }
       page = key;
       render();
     });
   }
+  click(root, "nav-settings", () => showSettings());
   click(root, "new", () => showEditor());
-  click(root, "logout", async () => {
-    await api("/api/logout", "POST");
-    page = "open";
-    await start();
-  });
-  const view = target<HTMLDivElement>(root, "#view");
-  if (page === "settings") renderSettings(view);
-  else renderListView(view);
+  renderListView(target<HTMLDivElement>(root, "#view"));
 }
 
 function refundTotals(parcels: Parcel[], highlightCurrency = false) {
@@ -358,10 +384,7 @@ function renderListView(view: HTMLElement) {
     target<HTMLButtonElement>(view, '[data-action="due"]').setAttribute("aria-pressed", String(onlyDue));
     updateList();
   });
-  click(view, "notify-settings", async () => {
-    await showSettings();
-    document.querySelector("#channels")?.scrollIntoView();
-  });
+  click(view, "notify-settings", () => showSettings("channels"));
   updateList();
 }
 
@@ -601,11 +624,13 @@ function showParcel(p: Parcel) {
   ));
 }
 
-function confirmAction(label: Word, message: Word, action: () => Promise<void>, back: () => void) {
-  modal(t(label), `<form class="stack"><p>${t(message)}</p><p class="error" role="alert"></p>
-    <footer class="dialog-actions">${button("cancel", "back", "quiet")}<button class="danger-fill" type="submit">${t(label)}</button></footer></form>`);
-  click(dialog, "back", back);
-  formSubmit(target<HTMLFormElement>(dialog, "form"), action);
+function confirmAction(label: Word, message: Word, action: () => Promise<void>, back: () => void, view: HTMLElement = dialog) {
+  const content = `<form class="stack"><p>${t(message)}</p><p class="error" role="alert"></p>
+    <footer class="dialog-actions">${button("cancel", "back", "quiet")}<button class="danger-fill" type="submit">${t(label)}</button></footer></form>`;
+  if (view === settingsDetail) showSettingsDetail(t(label), content, back);
+  else modal(t(label), content);
+  click(view, "back", back);
+  formSubmit(target<HTMLFormElement>(view, "form"), action);
 }
 
 function showAttach(p: Parcel) {
@@ -681,67 +706,150 @@ function channelError(code: string) {
   return /^HTTP \d{3}$/.test(code) ? code : t("requestError");
 }
 
-function settingsSection(title: Word, body: string, id = "") {
-  return `<section class="settings-card" ${id ? `id="${id}"` : ""}><h2>${t(title)}</h2>${body}</section>`;
+function settingsSection(id: string, title: Word, body: string, expanded?: string) {
+  return `<details name="settings-group" class="settings-section" id="${id}" ${id === expanded ? "open" : ""}>
+    <summary>${t(title)}</summary><div class="settings-section-body">${body}</div>
+  </details>`;
 }
 
-function renderSettings(view: HTMLElement) {
+function showSettingsDetail(title: string, content: string, back = returnToSettings, wide = false) {
+  settingsBack = back;
+  settingsOverview.hidden = true;
+  settingsDetail.hidden = false;
+  settingsDialog.setAttribute("aria-labelledby", "settings-detail-title");
+  settingsDialog.classList.toggle("wide", wide);
+  settingsDetail.innerHTML = dialogHeading("settings-detail-title", title, true) + dialogBody(content);
+  click(settingsDetail, "settings-back", back);
+  click(settingsDetail, "dismiss", () => settingsDialog.close());
+  settingsDialog.scrollTop = 0;
+  target<HTMLButtonElement>(settingsDetail, '[data-action="settings-back"]').focus({preventScroll: true});
+}
+
+function resetSettingsDetail() {
+  settingsBack = null;
+  settingsDetail.hidden = true;
+  settingsDetail.innerHTML = "";
+  settingsOverview.hidden = false;
+  settingsDialog.classList.remove("wide");
+  settingsDialog.setAttribute("aria-labelledby", "settings-title");
+}
+
+function returnToSettings() {
+  resetSettingsDetail();
+  renderSettings();
+  const control = settingsOverview.querySelector<HTMLElement>("details[open] summary") ??
+    target<HTMLButtonElement>(settingsOverview, '[data-action="dismiss"]');
+  control.focus();
+}
+
+function renderSettings(expanded = settingsOverview.querySelector<HTMLDetailsElement>(".settings-section[open]")?.id) {
   const config = boot.settings;
-  view.innerHTML = `<div class="settings-grid">
-    ${settingsSection("general", `<form id="general" class="stack">
-      <div class="field"><label for="locale">${t("language")}</label><select name="language" id="locale">
-        <option value="">${t("browser")}</option><option value="de" ${config.language === "de" ? "selected" : ""}>Deutsch</option>
-        <option value="en" ${config.language === "en" ? "selected" : ""}>English</option></select></div>
-      <div class="fields-two">
+  const view = settingsOverview;
+  const previousForm = view.querySelector<HTMLFormElement>("#reminder-form");
+  const reminderDraft = previousForm && new FormData(previousForm);
+  view.innerHTML = `${dialogHeading("settings-title", t("settings"))}
+      <div class="settings-general fields-two">
+        <div class="field"><label for="locale">${t("language")}</label><select id="locale" aria-describedby="language-error">
+          <option value="">${t("browser")}</option><option value="de" ${config.language === "de" ? "selected" : ""}>Deutsch</option>
+          <option value="en" ${config.language === "en" ? "selected" : ""}>English</option></select>
+          <p id="language-error" class="error" role="alert"></p></div>
+        <div class="field"><label for="appearance">${t("colorScheme")}</label>
+          <select id="appearance">${appearanceOptions.map(option =>
+            `<option value="${option}" ${getAppearance() === option ? "selected" : ""}>${t(option)}</option>`).join("")}</select></div>
+      </div>
+      ${settingsSection("reminder-settings", "reminders", `
+      <form id="reminder-form" class="stack"><div class="fields-two">
         ${input("firstDays", "firstDays", config.firstDays, 'type="number" min="0" max="3650" required')}
         ${input("repeatDays", "repeatDays", config.repeatDays, 'type="number" min="1" max="3650" required')}
         ${input("time", "hour", config.hour, 'type="time" required')}
         ${input("timezone", "zone", config.zone, 'required maxlength="100" placeholder="Europe/Berlin"')}
-      </div>
-      <p class="error" role="alert"></p><div>${submit("save")}</div>
-    </form>`)}
-    ${settingsSection("appearance", `<div class="field"><label for="appearance">${t("colorScheme")}</label>
-      <select id="appearance">${appearanceOptions.map(option =>
-        `<option value="${option}" ${getAppearance() === option ? "selected" : ""}>${t(option)}</option>`).join("")}</select></div>`)}
-    ${settingsSection("channels", `<ul class="detail-list channel-list">${channelKinds.map(kind => {
+      </div><p class="error" role="alert"></p><footer class="dialog-actions">${submit("save")}</footer>
+      <p class="dialog-status" data-reminder-status role="status"></p></form>`, expanded)}
+    ${settingsSection("channels", "channels", `<ul class="detail-list channel-list">${channelKinds.map(kind => {
       const current = channels[kind];
       return `<li><div><strong>${channelNames[kind]}</strong><small>${t(current ? "configured" : "unconfigured")}</small>
         ${current?.error ? `<small class="error">${t("channelError")} · ${escape(channelError(current.error))}</small>` : ""}</div>
         ${button("settings", `ch-${kind}`, "quiet small")}</li>`;
-    }).join("")}</ul>`, "channels")}
-    ${settingsSection("data", `<p class="muted">${t("dataNote")}</p><div class="button-row">
+    }).join("")}</ul>`, expanded)}
+    ${settingsSection("settings-data", "data", `<p class="muted">${t("dataNote")}</p><div class="button-row">
       <a class="secondary link-button" href="/api/export.zip">${t("exportZIP")}</a>
       <a class="secondary link-button" href="/api/export.csv">${t("exportCSV")}</a>
       <label class="file-button"><input type="file" id="import-file" accept=".zip,application/zip"><span>${t("importZIP")}</span></label>
-      </div>`)}
-    ${settingsSection("access", `<p class="muted">${t(boot.mode === "password" ? "protect" : "openAccess")}</p>${button("saveAccess", "access", "secondary")}`)}
-    ${settingsSection("tokens", `<form id="tokens" class="stack">${input("tokenLabel", "label", "", 'required maxlength="100"')}
+      </div>`, expanded)}
+    ${settingsSection("settings-access", "access", `<p class="muted">${t(boot.mode === "password" ? "protect" : "openAccess")}</p><div>${button("saveAccess", "access", "secondary")}</div>`, expanded)}
+    ${settingsSection("settings-tokens", "tokens", `<form id="tokens" class="stack">${input("tokenLabel", "label", "", 'required maxlength="100"')}
       <p class="error" role="alert"></p><div>${submit("issue")}</div></form>
-      <ul class="detail-list">${tokens.map(token => `<li><span>${escape(token.label)}</span>${button("revoke", `revoke-${token.id}`, "danger quiet small")}</li>`).join("")}</ul>`)}
-  </div>`;
+      <ul class="detail-list">${tokens.map(token => `<li><span>${escape(token.label)}</span>${button("revoke", `revoke-${token.id}`, "danger quiet small")}</li>`).join("")}</ul>`, expanded)}
+    <p class="dialog-status settings-status" data-dialog-status role="status"></p>
+    ${boot.mode === "password" ? `<footer class="settings-footer">${button("logout", "logout", "danger quiet")}</footer>` : ""}`;
+  click(view, "dismiss", () => settingsDialog.close());
+  click(view, "logout", async () => {
+    await api("/api/logout", "POST");
+    settingsDialog.close();
+    page = "open";
+    await start();
+  });
   const appearance = target<HTMLSelectElement>(view, "#appearance");
   appearance.addEventListener("change", () => setAppearance(appearance.value));
-  formSubmit(target<HTMLFormElement>(view, "#general"), async data => {
-    await api("/api/settings", "PUT", {
-      language: formText(data, "language"), firstDays: Number(data.get("firstDays")),
+  const locale = target<HTMLSelectElement>(view, "#locale");
+  const languageError = target<HTMLElement>(view, "#language-error");
+  locale.addEventListener("change", async () => {
+    if (locale.disabled) return;
+    languageError.textContent = "";
+    locale.disabled = true;
+    try {
+      const saved = await api<Settings>("/api/settings", "PATCH", {language: locale.value});
+      boot.settings.language = saved.language;
+      bootLanguage();
+      render();
+      if (settingsDialog.open && !view.hidden) {
+        renderSettings();
+        target<HTMLSelectElement>(view, "#locale").focus({preventScroll: true});
+      }
+    } catch (error) {
+      locale.value = boot.settings.language;
+      showError(error, languageError);
+      if (settingsDialog.open && !view.hidden && locale.isConnected) {
+        locale.disabled = false;
+        locale.focus({preventScroll: true});
+      }
+    } finally {
+      locale.disabled = false;
+    }
+  });
+  const reminders = target<HTMLFormElement>(view, "#reminder-form");
+  for (const [name, value] of reminderDraft ?? []) {
+    const field = reminders.elements.namedItem(name);
+    if (field instanceof HTMLInputElement) field.value = String(value);
+  }
+  formSubmit(reminders, async data => {
+    const status = target<HTMLElement>(reminders, "[data-reminder-status]");
+    status.textContent = "";
+    await api("/api/settings", "PATCH", {
+      firstDays: Number(data.get("firstDays")),
       repeatDays: Number(data.get("repeatDays")), hour: formText(data, "hour"), zone: formText(data, "zone"),
     });
     await refresh();
-    notice(t("saved"));
+    status.textContent = t("saved");
   });
-  formSubmit(target<HTMLFormElement>(view, "#tokens"), async data => {
+  const tokenForm = target<HTMLFormElement>(view, "#tokens");
+  formSubmit(tokenForm, async data => {
     const result = await api<Token & {token: string}>("/api/tokens", "POST", {label: formText(data, "label")});
-    tokens = await api<Token[]>("/api/tokens");
-    render();
-    showToken(result.token);
+    tokens = [...tokens, {id: result.id, label: result.label}].sort((a, b) => a.label.localeCompare(b.label, lang()));
+    if (settingsDialog.open && !view.hidden && tokenForm.isConnected) {
+      tokenForm.reset();
+      showToken(result.token);
+    }
   });
   for (const token of tokens) click(view, `revoke-${token.id}`, () => confirmAction("revoke", "revokeText", async () => {
+    const form = target<HTMLFormElement>(settingsDetail, "form");
     await api(`/api/tokens/${token.id}`, "DELETE");
-    tokens = await api<Token[]>("/api/tokens");
-    dialog.close();
-    render();
-    notice(t("deleted"));
-  }, () => dialog.close()));
+    tokens = tokens.filter(value => value.id !== token.id);
+    if (settingsDialog.open && form.isConnected) {
+      returnToSettings();
+      notice(t("deleted"));
+    }
+  }, returnToSettings, settingsDetail));
   for (const kind of channelKinds) click(view, `ch-${kind}`, () => showChannel(kind));
   click(view, "access", showAccessSettings);
   const importFile = target<HTMLInputElement>(view, "#import-file");
@@ -751,7 +859,7 @@ function renderSettings(view: HTMLElement) {
     if (!file) return;
     try {
       const metadata = await api<ImportResult>("/api/import?preview=1", "POST", file);
-      showImport(file, metadata);
+      if (settingsDialog.open && !view.hidden && importFile.isConnected) showImport(file, metadata);
     } catch (error) {
       showError(error, toast);
     }
@@ -760,7 +868,7 @@ function renderSettings(view: HTMLElement) {
 
 function showAccessSettings() {
   const protectedMode = boot.mode === "password";
-  modal(t("access"), `<form class="stack">
+  showSettingsDetail(t("access"), `<form class="stack">
     <fieldset class="choices"><legend>${t("access")}</legend>
       <label><input type="radio" name="mode" value="password" ${protectedMode ? "checked" : ""}> ${t("protect")}</label>
       <label><input type="radio" name="mode" value="open" ${!protectedMode ? "checked" : ""}> ${t("openAccess")}</label>
@@ -770,8 +878,8 @@ function showAccessSettings() {
     <p class="muted" id="open-hint">${t("openHint")}</p>
     <p class="error" role="alert"></p><footer class="dialog-actions">${button("cancel", "cancel", "quiet")}${submit("saveAccess")}</footer>
   </form>`);
-  click(dialog, "cancel", () => dialog.close());
-  const form = target<HTMLFormElement>(dialog, "form");
+  click(settingsDetail, "cancel", returnToSettings);
+  const form = target<HTMLFormElement>(settingsDetail, "form");
   const password = target<HTMLInputElement>(form, '[name="password"]');
   function mode() {
     const open = new FormData(form).get("mode") === "open";
@@ -784,9 +892,11 @@ function showAccessSettings() {
   mode();
   formSubmit(form, async data => {
     await api("/api/access", "PUT", {mode: data.get("mode"), password: data.get("password") ?? "", current: data.get("current") ?? ""});
-    dialog.close();
     await refresh();
-    notice(t("saved"));
+    if (settingsDialog.open && form.isConnected) {
+      returnToSettings();
+      notice(t("saved"));
+    }
   });
 }
 
@@ -794,7 +904,7 @@ function showChannel(kind: string) {
   const current = channels[kind];
   const push = kind === "pushover";
   const extra = current ? `placeholder="${t("keepSecret")}"` : "required";
-  modal(channelNames[kind], `<form class="stack">
+  showSettingsDetail(channelNames[kind], `<form class="stack">
     ${push ? input("userKey", "user", "", `type="password" autocomplete="off" ${extra}`) :
       input(kind === "ntfy" ? "topicURL" : "webhookURL", "endpoint", "", `type="url" autocomplete="off" ${extra}`)}
     ${input(push ? "applicationToken" : "accessToken", "token", "", `type="password" autocomplete="off" ${push ? extra : current ? `placeholder="${t("keepSecret")}"` : ""}`)}
@@ -804,43 +914,44 @@ function showChannel(kind: string) {
     <footer class="dialog-actions">${button("cancel", "cancel", "quiet")}${submit("save")}</footer>
     ${current ? `<div class="button-row">${button("sendTest", "test", "secondary")}${button("disconnect", "remove", "danger quiet")}</div>` : ""}
   </form>`);
-  click(dialog, "cancel", () => dialog.close());
+  click(settingsDetail, "cancel", returnToSettings);
   const path = `/api/channels/${kind}`;
-  click(dialog, "test", async () => {
+  const form = target<HTMLFormElement>(settingsDetail, "form");
+  click(settingsDetail, "test", async () => {
     const result = await api<Channel>(path + "/test", "POST");
-    channels = await api<Record<string, Channel>>("/api/channels");
-    render();
-    if (result.error) {
-      target<HTMLElement>(dialog, ".error").textContent = channelError(result.error);
-    } else {
-      target<HTMLElement>(dialog, ".error").textContent = "";
-      notice(t("testSent"));
-    }
+    channels[kind] = result;
+    if (!settingsDialog.open || !form.isConnected) return;
+    target<HTMLElement>(form, ".error").textContent = result.error ? channelError(result.error) : "";
+    if (!result.error) notice(t("testSent"));
   });
-  click(dialog, "remove", () => confirmAction("disconnect", "disconnectText", async () => {
+  click(settingsDetail, "remove", () => confirmAction("disconnect", "disconnectText", async () => {
+    const confirmation = target<HTMLFormElement>(settingsDetail, "form");
     await api(path, "DELETE");
     delete channels[kind];
-    dialog.close();
-    await refresh();
-    notice(t("deleted"));
-  }, () => showChannel(kind)));
-  formSubmit(target<HTMLFormElement>(dialog, "form"), async data => {
-    await api(path, "PUT", {endpoint: formText(data, "endpoint"), user: formText(data, "user"), token: formText(data, "token"),
+    render();
+    if (settingsDialog.open && confirmation.isConnected) {
+      returnToSettings();
+      notice(t("deleted"));
+    }
+  }, () => showChannel(kind), settingsDetail));
+  formSubmit(form, async data => {
+    channels[kind] = await api<Channel>(path, "PUT", {endpoint: formText(data, "endpoint"), user: formText(data, "user"), token: formText(data, "token"),
       details: data.has("details"), clearToken: data.has("clearToken")});
-    channels = await api<Record<string, Channel>>("/api/channels");
-    await refresh();
-    showChannel(kind);
-    notice(t("saved"));
+    render();
+    if (settingsDialog.open && form.isConnected) {
+      showChannel(kind);
+      notice(t("saved"));
+    }
   });
 }
 
 function showToken(value: string) {
-  modal(t("tokens"), `<div class="stack"><p>${t("tokenOnce")}</p>
+  showSettingsDetail(t("tokens"), `<div class="stack"><p>${t("tokenOnce")}</p>
     <input class="token" readonly aria-label="${t("tokens")}" value="${escape(value)}"><p class="error" role="alert"></p>
-    <div class="dialog-actions">${button("close", "done", "quiet")}${button("copy", "copy", "primary")}</div></div>`);
-  click(dialog, "done", () => dialog.close());
-  click(dialog, "copy", async () => {
-    const token = target<HTMLInputElement>(dialog, ".token");
+    <div class="dialog-actions">${button("done", "done", "quiet")}${button("copy", "copy", "primary")}</div></div>`);
+  click(settingsDetail, "done", returnToSettings);
+  click(settingsDetail, "copy", async () => {
+    const token = target<HTMLInputElement>(settingsDetail, ".token");
     token.select();
     if (navigator.clipboard) await navigator.clipboard.writeText(value);
     else if (!document.execCommand("copy")) return;
@@ -863,7 +974,7 @@ function importDetails(p: Parcel) {
 }
 
 function showImport(file: File, preview: ImportResult) {
-  modal(t("preview"), `<form class="stack">
+  showSettingsDetail(t("preview"), `<form class="stack">
     <p>${preview.new} ${t("newImports")} · ${preview.identical} ${t("identicalImports")} · ${preview.conflicts.length} ${t("conflicts")}</p>
     ${preview.conflicts.map(({local, incoming}) => `<fieldset class="import-conflict"><legend>${escape(local.description)}</legend>
       <div class="fields-two"><div><label class="check"><input type="radio" name="${local.id}" value="local" checked> ${t("local")}</label>
@@ -871,15 +982,18 @@ function showImport(file: File, preview: ImportResult) {
       ${importDetails(incoming)}</div></div>
     </fieldset>`).join("")}
     <p class="error" role="alert"></p><footer class="dialog-actions">${button("cancel", "cancel", "quiet")}${submit("importZIP")}</footer>
-  </form>`, true);
-  click(dialog, "cancel", () => dialog.close());
-  formSubmit(target<HTMLFormElement>(dialog, "form"), async data => {
+  </form>`, returnToSettings, true);
+  click(settingsDetail, "cancel", returnToSettings);
+  const form = target<HTMLFormElement>(settingsDetail, "form");
+  formSubmit(form, async data => {
     const params = new URLSearchParams();
     for (const [id, value] of data) if (value === "incoming") params.append("replace", id);
     const result = await api<ImportResult>(`/api/import?${params}`, "POST", file, preview.version);
-    dialog.close();
     await refresh();
-    notice(`${t("imported")} · ${result.imported}`);
+    if (settingsDialog.open && form.isConnected) {
+      returnToSettings();
+      notice(`${t("imported")} · ${result.imported}`);
+    }
   });
 }
 
