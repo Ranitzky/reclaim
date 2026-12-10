@@ -20,6 +20,27 @@ docker build --platform linux/amd64,linux/arm64 --tag reclaim:latest .
 
 The container runs as UID/GID 10001 and stores everything in `/data`. The Compose file uses a named volume. If you prefer a bind mount, give UID 10001 write permission to its host directory. Run one container per data directory. `TZ` controls the initial reminder time zone. The app's settings take precedence after setup.
 
+### Unraid
+
+Pushes to `main` and `v*` tags build and publish multi-architecture images (`linux/amd64`, `linux/arm64`) to `ghcr.io/ranitzky/reclaim`. If the package is private, log in on Unraid first with a GitHub personal access token that has `read:packages`:
+
+```sh
+echo "<GITHUB_PAT>" | docker login ghcr.io -u Ranitzky --password-stdin
+```
+
+Create the persistent appdata directory with Unraid's default `nobody:users` (`99:100`) ownership before starting the container (prefer a cache-only/exclusive `appdata` share or `/mnt/cache/appdata/reclaim` for SQLite WAL performance):
+
+```sh
+mkdir -p /mnt/user/appdata/reclaim && chown 99:100 /mnt/user/appdata/reclaim
+```
+
+Then deploy `compose.unraid.yaml` with `.env` (copied from `.env.example`) via the Unraid **Compose Manager** plugin or over SSH:
+
+```sh
+cp .env.example .env
+docker compose -f compose.unraid.yaml up -d
+```
+
 ## Track a return
 
 The returns overview shows how much is outstanding and how much is overdue, grouped by currency. Overdue parcels appear under **Follow up now**. The remaining parcels show their next reminder under **Awaiting refunds**. Search by description, merchant, order number, carrier, or tracking number. Select the overdue subtotal to focus on overdue parcels.

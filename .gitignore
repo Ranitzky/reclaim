@@ -2,3 +2,4 @@
 /node_modules/
 /web/public/app.js
 /reclaim
+/.env
