@@ -22,6 +22,7 @@ let onlyDue = false;
 let query = "";
 let toastTimer: ReturnType<typeof setTimeout>;
 let trigger: HTMLElement | null = null;
+let disposeDialogContent: (() => void) | undefined;
 let settingsTrigger: HTMLElement | null = null;
 let settingsBack: (() => void) | null = null;
 
@@ -128,7 +129,13 @@ function dialogBody(content: string) {
   return `<div class="dialog-body">${content}<p class="dialog-status" data-dialog-status role="status"></p></div>`;
 }
 
+function cleanupDialogContent() {
+  disposeDialogContent?.();
+  disposeDialogContent = undefined;
+}
+
 function modal(title: string, content: string, wide = false) {
+  cleanupDialogContent();
   if (!dialog.open) trigger = document.activeElement as HTMLElement | null;
   dialog.classList.toggle("wide", wide);
   dialog.innerHTML = dialogHeading("dialog-title", title) + dialogBody(content);
@@ -139,6 +146,7 @@ function modal(title: string, content: string, wide = false) {
 
 dialog.addEventListener("close", () => {
   if (dialog.open) return;
+  cleanupDialogContent();
   if (trigger?.isConnected) trigger.focus();
   dialog.innerHTML = "";
   trigger = null;
@@ -498,16 +506,25 @@ function receiptAutofill(form: HTMLFormElement, carrier: HTMLSelectElement) {
   carrier.addEventListener("change", () => { editedCarrier = true; automaticCarrier = false; });
   tracking.addEventListener("input", () => { editedTracking = true; automaticTracking = false; });
 
+  function abort() {
+    if (!scan) return;
+    scan.abort();
+    scan = undefined;
+    status.textContent = "";
+  }
+
   async function readReceipt(url?: string, file?: File, emptyStatus?: Word) {
-    scan?.abort();
+    abort();
     if (automaticCarrier) carrier.value = "";
     if (automaticTracking) tracking.value = "";
     automaticCarrier = automaticTracking = false;
     status.textContent = emptyStatus ? t(emptyStatus) : "";
     if (!url) return;
 
-    scan = new AbortController();
-    const {signal} = scan;
+    editedCarrier = editedTracking = false;
+    const request = new AbortController();
+    scan = request;
+    const {signal} = request;
     const active = () => !signal.aborted && form.isConnected && dialog.open;
     status.textContent = t("receiptScanning");
     try {
@@ -535,10 +552,13 @@ function receiptAutofill(form: HTMLFormElement, carrier: HTMLSelectElement) {
       }
     } catch {
       if (active()) status.textContent = t("receiptScanFailed");
+    } finally {
+      if (scan === request) scan = undefined;
     }
   }
 
   return {
+    abort,
     uploaded(files: File[]) {
       const photos = files.filter(file => scannableReceipt(file.type) || (!file.type && /\.(jpe?g|png)$/i.test(file.name)));
       const next = photos.length === 1 ? photos[0] : undefined;
@@ -588,6 +608,7 @@ function showEditor(p?: Parcel) {
   const form = target<HTMLFormElement>(dialog, "form");
   const carrier = target<HTMLSelectElement>(form, '[name="carrier"]');
   const scan = !p || receipts.length ? receiptAutofill(form, carrier) : undefined;
+  disposeDialogContent = scan?.abort;
   const append = p ? undefined : collectFiles(form, scan?.uploaded);
   for (const file of receipts) click(form, `scan-${file.id}`, () => scan?.saved(file.id));
   carrier.onchange = () => { target<HTMLElement>(form, "[data-custom]").hidden = carrier.value !== "other"; };
@@ -596,6 +617,7 @@ function showEditor(p?: Parcel) {
     if (more) more.open = true;
   }, true);
   formSubmit(form, async data => {
+    scan?.abort();
     const currency = formText(data, "currency");
     const first = formText(data, "firstDays");
     const details = {

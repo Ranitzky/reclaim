@@ -4,7 +4,12 @@ import (
 	"bytes"
 	"image"
 	"image/jpeg"
+	"image/png"
+	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -30,7 +35,7 @@ func TestNormalizeReceiptJPEGUsesCameraOrientation(t *testing.T) {
 			}
 			data := append([]byte{0xff, 0xd8}, exif...)
 			data = append(data, jpegFile.Bytes()[2:]...)
-			normalized, err := normalizeReceiptJPEG(data)
+			normalized, err := normalizeReceiptImage(data)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -104,4 +109,51 @@ func TestScanReceiptRequiresAccessAndValidImage(t *testing.T) {
 	request(t, app, "POST", "/api/receipts/scan", data, headers, http.StatusUnauthorized)
 	openAccess(t, app)
 	request(t, app, "POST", "/api/receipts/scan", data, headers, http.StatusBadRequest)
+}
+
+func TestScanReceiptDownscalesPNGAndLogsTesseractFailure(t *testing.T) {
+	dir := t.TempDir()
+	input := filepath.Join(dir, "ocr-input")
+	t.Setenv("PATH", dir)
+	t.Setenv("RECLAIM_TEST_OCR_INPUT", input)
+	script := `#!/bin/sh
+/bin/cat > "$RECLAIM_TEST_OCR_INPUT"
+echo "Failed to load language data" >&2
+exit 1
+`
+	if err := os.WriteFile(filepath.Join(dir, "tesseract"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	now := time.Now()
+	app := appForTest(t, t.TempDir(), &now)
+	openAccess(t, app)
+	var photo bytes.Buffer
+	if err := png.Encode(&photo, image.NewGray(image.Rect(0, 0, 3200, 1600))); err != nil {
+		t.Fatal(err)
+	}
+	headers := map[string]string{"Content-Type": "image/png"}
+	response := request(t, app, "POST", "/api/receipts/scan", &photo, headers, http.StatusServiceUnavailable)
+	if got := result[map[string]string](t, response)["error"]; got != "receipt_scan" {
+		t.Fatalf("got error %q, want receipt_scan", got)
+	}
+	if log := logs.String(); !strings.Contains(log, "level=WARN") ||
+		!strings.Contains(log, "exit status 1") || !strings.Contains(log, "Failed to load language data") {
+		t.Fatalf("missing OCR diagnostics in %q", log)
+	}
+	scanned, err := os.ReadFile(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config, err := png.DecodeConfig(bytes.NewReader(scanned))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.Width != 2400 || config.Height != 1200 {
+		t.Fatalf("got %dx%d, want 2400x1200 PNG", config.Width, config.Height)
+	}
 }

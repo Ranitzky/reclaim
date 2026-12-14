@@ -6,8 +6,9 @@ import (
 	"errors"
 	"image"
 	"image/jpeg"
-	_ "image/png"
+	"image/png"
 	"io"
+	"log/slog"
 	"net/http"
 	"os/exec"
 	"regexp"
@@ -22,6 +23,8 @@ type receiptDetails struct {
 	Carrier  string `json:"carrier"`
 	Tracking string `json:"tracking"`
 }
+
+const receiptMaxEdge = 2400
 
 func (a *App) scanUploadedReceipt(w http.ResponseWriter, r *http.Request) error {
 	return a.scanReceipt(w, r, r.Body)
@@ -66,8 +69,8 @@ func (a *App) scanReceipt(w http.ResponseWriter, r *http.Request, input io.ReadC
 		return problem{http.StatusServiceUnavailable, "receipt_scan"}
 	}
 
-	if kind == "image/jpeg" {
-		data, err = normalizeReceiptJPEG(data)
+	if kind == "image/jpeg" || config.Width > receiptMaxEdge || config.Height > receiptMaxEdge {
+		data, err = normalizeReceiptImage(data)
 		if err != nil {
 			return invalid("file_type")
 		}
@@ -77,28 +80,38 @@ func (a *App) scanReceipt(w http.ResponseWriter, r *http.Request, input io.ReadC
 	cmd.Stdin = bytes.NewReader(data)
 	output, err := cmd.Output()
 	if err != nil {
+		if r.Context().Err() == nil {
+			var stderr string
+			var exitErr *exec.ExitError
+			if errors.As(err, &exitErr) {
+				stderr = strings.TrimSpace(string(exitErr.Stderr))
+			}
+			slog.Warn("receipt OCR failed", "error", errors.Join(err, ctx.Err()), "stderr", stderr)
+		}
 		return problem{http.StatusServiceUnavailable, "receipt_scan"}
 	}
 	return writeJSON(w, http.StatusOK, parseReceipt(string(output)))
 }
 
-func normalizeReceiptJPEG(data []byte) ([]byte, error) {
-	photo, _, err := imageorient.Decode(bytes.NewReader(data))
+func normalizeReceiptImage(data []byte) ([]byte, error) {
+	photo, format, err := imageorient.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
 	}
-	const maxEdge = 2400
-	if bounds := photo.Bounds(); bounds.Dx() > maxEdge || bounds.Dy() > maxEdge {
-		resize := gift.New(gift.ResizeToFit(maxEdge, maxEdge, gift.LinearResampling))
+	if bounds := photo.Bounds(); bounds.Dx() > receiptMaxEdge || bounds.Dy() > receiptMaxEdge {
+		resize := gift.New(gift.ResizeToFit(receiptMaxEdge, receiptMaxEdge, gift.LinearResampling))
 		scaled := image.NewNRGBA(resize.Bounds(bounds))
 		resize.Draw(scaled, photo)
 		photo = scaled
 	}
 	var normalized bytes.Buffer
-	if err := jpeg.Encode(&normalized, photo, &jpeg.Options{Quality: 92}); err != nil {
-		return nil, err
+	if format == "png" {
+		encoder := png.Encoder{CompressionLevel: png.BestSpeed}
+		err = encoder.Encode(&normalized, photo)
+	} else {
+		err = jpeg.Encode(&normalized, photo, &jpeg.Options{Quality: 92})
 	}
-	return normalized.Bytes(), nil
+	return normalized.Bytes(), err
 }
 
 var (
