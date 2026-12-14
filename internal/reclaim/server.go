@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -19,14 +20,15 @@ import (
 type endpoint func(http.ResponseWriter, *http.Request) error
 
 type App struct {
-	store     *store
-	handler   http.Handler
-	defaults  settings
-	now       func() time.Time
-	client    *http.Client
-	schedule  chan struct{}
-	loginGate chan struct{}
-	nextLogin time.Time
+	store      *store
+	handler    http.Handler
+	defaults   settings
+	now        func() time.Time
+	client     *http.Client
+	schedule   chan struct{}
+	loginGate  chan struct{}
+	receiptOCR chan struct{}
+	nextLogin  time.Time
 }
 
 func Open(dir, zone string, assets fs.FS) (*App, error) {
@@ -44,7 +46,7 @@ func Open(dir, zone string, assets fs.FS) (*App, error) {
 	}
 	app := &App{
 		store: s, defaults: defaults, now: time.Now, schedule: make(chan struct{}, 1),
-		loginGate: make(chan struct{}, 1),
+		loginGate: make(chan struct{}, 1), receiptOCR: make(chan struct{}, 1),
 		client: &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		}},
@@ -88,7 +90,9 @@ func (a *App) routes(assets fs.FS) http.Handler {
 		"GET /api/channels": a.channels, "PUT /api/channels/{kind}": a.saveChannel,
 		"DELETE /api/channels/{kind}": a.deleteChannel, "POST /api/channels/{kind}/test": a.testChannel,
 		"GET /api/export.zip": a.exportArchive, "GET /api/export.csv": a.exportCSV,
-		"POST /api/import": a.importArchive,
+		"POST /api/import":                a.importArchive,
+		"POST /api/receipts/scan":         a.scanUploadedReceipt,
+		"POST /api/attachments/{id}/scan": a.scanSavedReceipt,
 	}
 	data := map[string]endpoint{
 		"GET /api/parcels": a.listParcels, "GET /api/parcels/{id}": a.getParcel,
@@ -487,20 +491,23 @@ func (a *App) removeAttachment(w http.ResponseWriter, r *http.Request) error {
 	return err
 }
 
-func (a *App) serveAttachment(w http.ResponseWriter, r *http.Request) error {
+func (a *App) openAttachment(id string) (attachment, *os.File, error) {
 	a.store.lock.Lock()
+	defer a.store.lock.Unlock()
 	all, err := a.store.parcels()
 	if err != nil {
-		a.store.lock.Unlock()
-		return err
+		return attachment{}, nil, err
 	}
-	entry, ok := attachmentIndex(all)[r.PathValue("id")]
+	entry, ok := attachmentIndex(all)[id]
 	if !ok {
-		a.store.lock.Unlock()
-		return notFound
+		return attachment{}, nil, notFound
 	}
 	file, err := openBlob(a.store, entry.Hash)
-	a.store.lock.Unlock()
+	return entry, file, err
+}
+
+func (a *App) serveAttachment(w http.ResponseWriter, r *http.Request) error {
+	entry, file, err := a.openAttachment(r.PathValue("id"))
 	if err != nil {
 		return err
 	}

@@ -17,7 +17,7 @@ COPY --from=web /src/web/public ./web/public
 RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/reclaim ./cmd/reclaim
 
 FROM alpine:3.23
-RUN apk add --no-cache ca-certificates \
+RUN apk add --no-cache ca-certificates tesseract-ocr tesseract-ocr-data-deu tesseract-ocr-data-eng \
     && addgroup -g 10001 reclaim \
     && adduser -D -H -u 10001 -G reclaim reclaim \
     && mkdir -p /data && chown reclaim:reclaim /data && chmod 700 /data
