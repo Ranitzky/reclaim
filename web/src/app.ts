@@ -33,7 +33,7 @@ const errors: Record<string, Word> = {
   balance: "knownBalance", password: "passwordHint",
 };
 
-async function api<T>(url: string, method = "GET", data?: object, revision?: string): Promise<T> {
+async function api<T>(url: string, method = "GET", data?: object, revision?: string, signal?: AbortSignal): Promise<T> {
   const headers = new Headers();
   if (revision) headers.set("If-Match", `"${revision}"`);
   let body: BodyInit | undefined;
@@ -44,7 +44,7 @@ async function api<T>(url: string, method = "GET", data?: object, revision?: str
   }
   let response: Response;
   try {
-    response = await fetch(url, {method, headers, body});
+    response = await fetch(url, {method, headers, body, signal});
   } catch {
     throw new Error(t("offline"));
   }
@@ -435,6 +435,8 @@ function quietCard(p: Parcel) {
 
 const carriers = ["DHL", "Hermes", "DPD", "GLS", "UPS"];
 const accept = "image/*,application/pdf,.heic,.heif";
+const receiptStatus = '<small class="receipt-scan-status" role="status"></small>';
+const scannableReceipt = (type: string) => type === "image/jpeg" || type === "image/png";
 
 function reusable() {
   const result = new Map<string, {file: Attachment; description: string}>();
@@ -444,20 +446,21 @@ function reusable() {
   return [...result.values()];
 }
 
-function attachmentPicker() {
+function attachmentPicker(scan = false) {
   const existing = reusable();
   return `<div class="upload">
     <div class="upload-actions">
     <label class="file-button"><input type="file" data-files accept="image/*" capture="environment"><span>${t("camera")}</span></label>
     <label class="file-button"><input type="file" data-files accept="${accept}" multiple><span>${t("file")}</span></label>
     </div><div class="selected-files"></div>
+    ${scan ? receiptStatus : ""}
     ${existing.length ? `<div class="field"><label for="existing-receipt">${t("reuse")}</label><select name="existing" id="existing-receipt">
       <option value="">—</option>${existing.map(({file, description}) => `<option value="${file.id}">${escape(file.name)} · ${escape(description)}</option>`).join("")}
     </select></div>` : ""}
   </div>`;
 }
 
-function collectFiles(form: HTMLFormElement) {
+function collectFiles(form: HTMLFormElement, onFilesChanged?: (files: File[]) => void) {
   let files: File[] = [];
   const selected = target<HTMLElement>(form, ".selected-files");
   function paint() {
@@ -466,6 +469,7 @@ function collectFiles(form: HTMLFormElement) {
       files = files.filter((_, index) => index !== Number(element.dataset.index));
       paint();
     });
+    onFilesChanged?.(files);
   }
   form.querySelectorAll<HTMLInputElement>("[data-files]").forEach(element => {
     element.addEventListener("change", () => {
@@ -481,13 +485,81 @@ function collectFiles(form: HTMLFormElement) {
   };
 }
 
+function receiptAutofill(form: HTMLFormElement, carrier: HTMLSelectElement) {
+  const tracking = target<HTMLInputElement>(form, '[name="tracking"]');
+  const more = target<HTMLDetailsElement>(form, "details.more");
+  const status = target<HTMLElement>(form, ".receipt-scan-status");
+  let photo: File | undefined;
+  let scan: AbortController | undefined;
+  let automaticCarrier = false;
+  let automaticTracking = false;
+  let editedCarrier = false;
+  let editedTracking = false;
+  carrier.addEventListener("change", () => { editedCarrier = true; automaticCarrier = false; });
+  tracking.addEventListener("input", () => { editedTracking = true; automaticTracking = false; });
+
+  async function readReceipt(url?: string, file?: File, emptyStatus?: Word) {
+    scan?.abort();
+    if (automaticCarrier) carrier.value = "";
+    if (automaticTracking) tracking.value = "";
+    automaticCarrier = automaticTracking = false;
+    status.textContent = emptyStatus ? t(emptyStatus) : "";
+    if (!url) return;
+
+    scan = new AbortController();
+    const {signal} = scan;
+    const active = () => !signal.aborted && form.isConnected && dialog.open;
+    status.textContent = t("receiptScanning");
+    try {
+      const read = await api<{carrier: string; tracking: string}>(url, "POST", file, undefined, signal);
+      if (!active()) return;
+      if ((carrier.value && read.carrier && carrier.value !== read.carrier)
+        || (tracking.value && read.tracking && tracking.value !== read.tracking)) {
+        status.textContent = t("receiptScanReview");
+        more.open = true;
+        return;
+      }
+      if (!carrier.value && !editedCarrier && carriers.includes(read.carrier)) {
+        carrier.value = read.carrier;
+        automaticCarrier = true;
+      }
+      if (!tracking.value && !editedTracking && read.tracking) {
+        tracking.value = read.tracking;
+        automaticTracking = true;
+      }
+      if (automaticCarrier || automaticTracking) {
+        more.open = true;
+        status.textContent = t("receiptScanFilled");
+      } else {
+        status.textContent = t(read.carrier || read.tracking ? "receiptScanReview" : "receiptScanEmpty");
+      }
+    } catch {
+      if (active()) status.textContent = t("receiptScanFailed");
+    }
+  }
+
+  return {
+    uploaded(files: File[]) {
+      const photos = files.filter(file => scannableReceipt(file.type) || (!file.type && /\.(jpe?g|png)$/i.test(file.name)));
+      const next = photos.length === 1 ? photos[0] : undefined;
+      if (next && next === photo) return;
+      photo = next;
+      return readReceipt(next ? "/api/receipts/scan" : undefined, next, photos.length > 1 ? "receiptScanOnePhoto" : undefined);
+    },
+    saved(id: string) {
+      return readReceipt(`/api/attachments/${id}/scan`);
+    },
+  };
+}
+
 function showEditor(p?: Parcel) {
   const curr = p?.currency ?? "EUR";
   const firstDays = p?.firstDays ?? "";
   const known = carriers.includes(p?.carrier ?? "") ? p?.carrier : "";
   const custom = Boolean(p?.carrier && !known);
+  const receipts = p && (!p.tracking || !p.carrier) ? p.attachments.filter(file => scannableReceipt(file.type)) : [];
   modal(t(p ? "edit" : "new"), `<form class="stack">
-    ${p ? "" : attachmentPicker()}
+    ${p ? "" : attachmentPicker(true)}
     ${input("description", "description", p?.description, `required maxlength="200" placeholder="${t("example")}"`)}
     <div class="fields-two">${input("merchant", "merchant", p?.merchant, 'maxlength="200"')}
       ${input("expected", "amount", numeric(p?.expected, curr), 'inputmode="decimal"')}</div>
@@ -504,6 +576,9 @@ function showEditor(p?: Parcel) {
         <option value="other" ${custom ? "selected" : ""}>${t("other")}</option>
       </select></div>${input("tracking", "tracking", p?.tracking, 'maxlength="200"')}</div>
       <div data-custom ${custom ? "" : "hidden"}>${input("other", "custom", custom ? p?.carrier : "", 'maxlength="200"')}</div>
+      ${receipts.length ? `<div class="button-row">${receipts.map(file =>
+        `<button type="button" class="quiet small" data-action="scan-${file.id}">${t("receiptScan")}${receipts.length > 1 ? ` · ${escape(file.name)}` : ""}</button>`
+      ).join("")}</div>${receiptStatus}` : ""}
       ${input("trackingURL", "trackingURL", p?.trackingURL, 'type="url" maxlength="2048"')}
       <label class="field"><span>${t("notes")}</span><textarea name="notes" rows="3" maxlength="4000">${escape(p?.notes)}</textarea></label>
     </div></details>
@@ -511,8 +586,10 @@ function showEditor(p?: Parcel) {
   </form>`);
   click(dialog, "cancel", () => p ? showParcel(p) : dialog.close());
   const form = target<HTMLFormElement>(dialog, "form");
-  const append = p ? undefined : collectFiles(form);
   const carrier = target<HTMLSelectElement>(form, '[name="carrier"]');
+  const scan = !p || receipts.length ? receiptAutofill(form, carrier) : undefined;
+  const append = p ? undefined : collectFiles(form, scan?.uploaded);
+  for (const file of receipts) click(form, `scan-${file.id}`, () => scan?.saved(file.id));
   carrier.onchange = () => { target<HTMLElement>(form, "[data-custom]").hidden = carrier.value !== "other"; };
   form.addEventListener("invalid", event => {
     const more = (event.target as HTMLElement).closest("details");

@@ -47,6 +47,8 @@ Choose Light, Dark, or System setting in the overlay. The choice applies immedia
 
 - Create a return with a short description. Reclaim defaults to today's drop-off date. Add the date printed on the receipt if you log the parcel later.
 - Photograph the receipt, upload images or PDFs, or reuse a receipt already attached to another parcel. Each file can be up to 20 MiB and each upload up to 100 MiB. If your phone has no connection to Reclaim, use its camera and upload the photo later.
+- When creating a return with one JPEG or PNG receipt photo (up to 30 megapixels), Reclaim reads it on your server and fills in the tracking number and carrier when it finds a clear match. Carrier recognition covers DHL, Hermes, DPD, GLS and UPS. Review the suggested details before saving. You can always enter the details manually.
+- To fill in missing shipping details for a saved return, open **Edit return** and choose **Read receipt** under **More details**. Review the suggested values and save.
 - Add a merchant, order number, expected refund, carrier or tracking number when available. Reclaim creates tracking links for DHL, Hermes, DPD, GLS and UPS. You can also paste a custom tracking link.
 - Record partial payments with their dates. Reclaim subtracts them from the expected amount and keeps open totals separate by currency. Confirm the full refund once it arrives, or close the parcel with an optional note if you decide to accept a shortfall.
 - Use the archive to find completed returns and reopen them.
@@ -92,6 +94,8 @@ Use `If-Match: "<revision>"` on writes to detect concurrent updates. For refund 
 ## Development
 
 Requires Go 1.26 or later, a C compiler, and Node.js 24 or later. Go serves the embedded frontend. esbuild bundles vanilla TypeScript. SQLite and the local filesystem hold persistent data. The app bundles DM Sans for the interface and Instrument Serif for display headings and the receipt total. [Font licenses](web/public/fonts/)
+
+To try receipt scanning outside Docker, install [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) with the German (`deu`) and English (`eng`) language data and make `tesseract` available on the server's PATH. The Docker image includes both languages.
 
 ```sh
 npm ci

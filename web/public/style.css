@@ -250,6 +250,7 @@ textarea { resize: vertical; }
 .file-button input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .file-button:focus-within > span { outline: 2px solid var(--focus); outline-offset: 2px; }
 .selected-files:empty { display: none; }
+.receipt-scan-status:empty { position: absolute; }
 .selected-file { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: .83rem; overflow-wrap: anywhere; }
 .selected-file button, .icon-close { border: 0; background: var(--canvas); border-radius: 8px; font-size: 1.2rem; min-width: 34px; min-height: 34px; }
 dialog {

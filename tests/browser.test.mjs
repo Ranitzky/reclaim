@@ -118,6 +118,67 @@ test("capture mobile receipts, track a partial payment and archive the full refu
   await page.close();
 });
 
+test("prefill shipping details from a receipt and preserve manual edits", async () => {
+  const page = await browser.newPage({locale: "de-DE", baseURL: url});
+  const bootstrap = await page.request.get("/api/bootstrap");
+  if ((await bootstrap.json()).setup) {
+    await page.request.post("/api/setup", {data: {mode: "open"}});
+  }
+  await page.route("**/api/receipts/scan", route => route.fulfill({
+    json: {carrier: "DHL", tracking: "001234567890"},
+  }));
+  await page.goto(url);
+  await page.getByRole("button", {name: "Retoure erfassen", exact: true}).first().click();
+  const editor = page.getByRole("dialog");
+  await editor.getByLabel("Beleg fotografieren").setInputFiles({
+    name: "Einlieferungsbeleg.jpg", mimeType: "image/jpeg", buffer: Buffer.from("receipt"),
+  });
+  const tracking = editor.getByLabel("Sendungsnummer");
+  const carrier = editor.getByLabel("Versanddienstleister", {exact: true});
+  await editor.getByText("Bitte prüfe die übernommenen Angaben.").waitFor();
+  assert.equal(await tracking.inputValue(), "001234567890");
+  assert.equal(await carrier.inputValue(), "DHL");
+
+  await tracking.fill("1234567890");
+  await editor.getByRole("button", {name: "Entfernen", exact: true}).click();
+  assert.equal(await tracking.inputValue(), "1234567890");
+  assert.equal(await carrier.inputValue(), "");
+  await page.close();
+});
+
+test("read an attached receipt when editing a saved return", async () => {
+  const page = await browser.newPage({locale: "de-DE", baseURL: url});
+  const bootstrap = await page.request.get("/api/bootstrap");
+  if ((await bootstrap.json()).setup) {
+    await page.request.post("/api/setup", {data: {mode: "open"}});
+  }
+  const photo = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/r5sAAAAASUVORK5CYII=", "base64");
+  const created = await page.request.post("/api/parcels", {
+    multipart: {
+      parcel: JSON.stringify({description: "Versandangaben nachtragen", carrier: "DHL"}),
+      files: {name: "Beleg.png", mimeType: "image/png", buffer: photo},
+    },
+  });
+  assert.equal(created.status(), 201);
+  const parcel = await created.json();
+  await page.route(`**/api/attachments/${parcel.attachments[0].id}/scan`, route => route.fulfill({
+    json: {carrier: "DHL", tracking: "001234567890"},
+  }));
+  await page.goto(url);
+  await page.getByRole("button", {name: /Versandangaben nachtragen/}).click();
+  const editor = page.getByRole("dialog");
+  await editor.getByRole("button", {name: "Retoure bearbeiten", exact: true}).click();
+  await editor.getByRole("button", {name: "Beleg auslesen", exact: true}).click({timeout: 3000});
+  await editor.getByText("Bitte prüfe die übernommenen Angaben.").waitFor();
+  assert.equal(await editor.getByLabel("Sendungsnummer").inputValue(), "001234567890");
+  const before = await page.request.get(`/api/parcels/${parcel.id}`);
+  assert.equal((await before.json()).tracking, "");
+  await editor.getByRole("button", {name: "Speichern", exact: true}).click();
+  await editor.getByRole("link", {name: "Sendung verfolgen"}).waitFor();
+  assert.equal(await editor.getByRole("link", {name: "Beleg.png"}).count(), 1);
+  await page.close();
+});
+
 test("keep the return list in place while using the settings overlay", async () => {
   const page = await browser.newPage({locale: "de-DE", baseURL: url, viewport: {width: 1280, height: 900}});
   page.setDefaultTimeout(7500);
