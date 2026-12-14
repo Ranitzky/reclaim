@@ -25,6 +25,8 @@ let trigger: HTMLElement | null = null;
 let disposeDialogContent: (() => void) | undefined;
 let settingsTrigger: HTMLElement | null = null;
 let settingsBack: (() => void) | null = null;
+let updateAvailable = false;
+let updateCheckPending = false;
 
 const errors: Record<string, Word> = {
   network: "offline", conflict: "conflict", unauthorized: "unauthorized", login: "loginError",
@@ -222,11 +224,36 @@ async function start() {
   boot = await api<Bootstrap>("/api/bootstrap");
   bootLanguage();
   if (!boot.authorized) {
+    updateAvailable = false;
     renderAccess();
     return;
   }
   [items, channels] = await Promise.all([api<Parcel[]>("/api/parcels"), api<Record<string, Channel>>("/api/channels")]);
   render();
+  void refreshUpdateNotice();
+}
+
+function updateSettingsIndicator() {
+  const button = root.querySelector('[data-action="nav-settings"]');
+  if (updateAvailable) button?.setAttribute("aria-describedby", "settings-update-description");
+  else button?.removeAttribute("aria-describedby");
+}
+
+async function refreshUpdateNotice() {
+  if (!boot?.authorized || document.hidden || updateCheckPending) return;
+  updateCheckPending = true;
+  try {
+    const status = await api<{available: boolean}>("/api/update");
+    if (!boot.authorized) return;
+    updateAvailable = status.available === true;
+    updateSettingsIndicator();
+    const notice = settingsOverview.querySelector<HTMLElement>(".update-notice");
+    if (notice) notice.hidden = !updateAvailable;
+  } catch {
+    // Keep the last known status when the server is temporarily unreachable.
+  } finally {
+    updateCheckPending = false;
+  }
 }
 
 function renderAccess() {
@@ -279,7 +306,9 @@ function render() {
       <nav aria-label="reclaim">${nav.map(key => `<button type="button" class="nav-link" data-action="nav-${key}" ${page === key ? 'aria-current="page"' : ""}>
         ${t(key === "open" ? "returns" : key)}
       </button>`).join("")}
-        <button type="button" class="nav-link" data-action="nav-settings" aria-haspopup="dialog" aria-controls="settings-dialog" aria-label="${t("settings")}" title="${t("settings")}"><span aria-hidden="true">⚙</span></button>
+        <button type="button" class="nav-link" data-action="nav-settings" aria-haspopup="dialog" aria-controls="settings-dialog" aria-label="${t("settings")}" title="${t("settings")}">
+          <span aria-hidden="true">⚙</span><span id="settings-update-description" hidden>${t("updateAvailable")}</span>
+        </button>
       </nav>
       <button type="button" class="primary create" data-action="new"><span aria-hidden="true">+</span> ${t("new")}</button>
     </div></header>
@@ -300,6 +329,7 @@ function render() {
   }
   click(root, "nav-settings", () => showSettings());
   click(root, "new", () => showEditor());
+  updateSettingsIndicator();
   renderListView(target<HTMLDivElement>(root, "#view"));
 }
 
@@ -847,6 +877,10 @@ function renderSettings(expanded = settingsOverview.querySelector<HTMLDetailsEle
   const previousForm = view.querySelector<HTMLFormElement>("#reminder-form");
   const reminderDraft = previousForm && new FormData(previousForm);
   view.innerHTML = `${dialogHeading("settings-title", t("settings"))}
+      <div role="status"><div class="update-notice" ${updateAvailable ? "" : "hidden"}>
+        <strong>${t("updateAvailable")}</strong>
+        <a href="https://github.com/Ranitzky/reclaim#update-reclaim" target="_blank" rel="noopener noreferrer">${t("updateInstructions")}</a>
+      </div></div>
       <div class="settings-general fields-two">
         <div class="field"><label for="locale">${t("language")}</label><select id="locale" aria-describedby="language-error">
           <option value="">${t("browser")}</option><option value="de" ${config.language === "de" ? "selected" : ""}>Deutsch</option>
@@ -1107,6 +1141,8 @@ function initialize() {
 }
 
 initialize();
+document.addEventListener("visibilitychange", refreshUpdateNotice);
+setInterval(refreshUpdateNotice, 60_000);
 if ("serviceWorker" in navigator && window.isSecureContext) {
   navigator.serviceWorker.register("/sw.js").catch(() => undefined);
 }

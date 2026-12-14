@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 	_ "time/tzdata"
@@ -14,6 +15,9 @@ import (
 	"reclaim/internal/reclaim"
 	"reclaim/web"
 )
+
+// Set by the publishing workflow for official container images.
+var revision string
 
 func env(name, fallback string) string {
 	if value := os.Getenv(name); value != "" {
@@ -37,11 +41,9 @@ func run() error {
 		return err
 	}
 	defer a.Close()
-	worker := make(chan struct{})
-	go func() {
-		defer close(worker)
-		a.RunReminders(ctx)
-	}()
+	var workers sync.WaitGroup
+	workers.Go(func() { a.RunReminders(ctx) })
+	workers.Go(func() { a.CheckForUpdates(ctx, revision) })
 	server := &http.Server{
 		Addr: env("RECLAIM_ADDR", ":7575"), Handler: a,
 		ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second,
@@ -59,7 +61,7 @@ func run() error {
 		defer cancel()
 		err = server.Shutdown(shutdown)
 	}
-	<-worker
+	workers.Wait()
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}

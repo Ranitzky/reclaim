@@ -14,7 +14,8 @@ COPY cmd ./cmd
 COPY internal ./internal
 COPY web/assets.go ./web/assets.go
 COPY --from=web /src/web/public ./web/public
-RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/reclaim ./cmd/reclaim
+ARG RECLAIM_REVISION
+RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w -X main.revision=${RECLAIM_REVISION}" -o /out/reclaim ./cmd/reclaim
 
 FROM alpine:3.23
 RUN apk add --no-cache ca-certificates tesseract-ocr tesseract-ocr-data-deu tesseract-ocr-data-eng \

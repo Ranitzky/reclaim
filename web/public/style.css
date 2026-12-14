@@ -122,6 +122,10 @@ small { display: block; font-size: .79rem; }
   content: ""; position: absolute; inset: auto 2px 3px; height: 2px; background: currentColor;
 }
 .nav-link[data-action="nav-settings"] { min-width: 30px; font-size: 1rem; }
+.nav-link[aria-describedby="settings-update-description"]::after {
+  content: ""; position: absolute; inset-block-start: 7px; inset-inline-end: 1px;
+  width: 7px; height: 7px; border-radius: 50%; background: var(--accent-text);
+}
 .create { justify-self: end; min-height: 41px; font-size: .83rem; white-space: nowrap; }
 .create span { font-size: 1.2rem; line-height: .8; font-weight: 500; }
 .workspace { padding-block: clamp(17px, 2.8vw, 33px) clamp(23px, 3.5vw, 38px); }
@@ -290,6 +294,12 @@ dd { margin: 3px 0 0; font-size: .87rem; overflow-wrap: anywhere; }
 .dialog-heading-with-back button { flex: none; }
 .settings-general, .settings-section-body, .settings-footer { padding-inline: var(--settings-inset); }
 .settings-general { align-items: start; padding-block: 16px 14px; }
+.update-notice {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px;
+  margin: 14px var(--settings-inset) 0; padding: 9px 12px; border-radius: 9px;
+  color: var(--accent-text); background: var(--tint); font-size: .85rem;
+}
+.update-notice a { color: inherit; }
 .settings-section { border-top: 1px solid var(--line); }
 .settings-section summary {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
