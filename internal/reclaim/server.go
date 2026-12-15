@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -29,6 +30,8 @@ type App struct {
 	loginGate  chan struct{}
 	receiptOCR chan struct{}
 	nextLogin  time.Time
+
+	updateAvailable atomic.Bool
 }
 
 func Open(dir, zone string, assets fs.FS) (*App, error) {
@@ -85,6 +88,7 @@ func (a *App) routes(assets fs.FS) http.Handler {
 		"POST /api/login": a.login, "POST /api/logout": a.logout,
 	}
 	owner := map[string]endpoint{
+		"GET /api/update":   a.updateStatus,
 		"PUT /api/settings": a.updateSettings, "PATCH /api/settings": a.updateSettings, "PUT /api/access": a.updateAccess,
 		"GET /api/tokens": a.tokens, "POST /api/tokens": a.createToken, "DELETE /api/tokens/{id}": a.deleteToken,
 		"GET /api/channels": a.channels, "PUT /api/channels/{kind}": a.saveChannel,

@@ -37,6 +37,19 @@ cp .env.example .env
 docker compose -f compose.unraid.yaml up -d
 ```
 
+### Update Reclaim
+
+Official images with a published build revision check GitHub Container Registry at startup and every six hours. If `latest` points to a different build, a dot appears on the Settings gear. Open Settings to find **Update available** and a link to this guide. The check fetches registry metadata. Local builds skip the check.
+
+On Unraid, pull the image and recreate the container using your existing Compose configuration and data directory:
+
+```sh
+docker compose -f compose.unraid.yaml pull
+docker compose -f compose.unraid.yaml up -d
+```
+
+If you set `RECLAIM_TAG` to a specific build in `.env`, change it to the tag you want to install before pulling.
+
 ## Track a return
 
 The returns overview shows how much is outstanding and how much is overdue, grouped by currency. Overdue parcels appear under **Follow up now**. The remaining parcels show their next reminder under **Awaiting refunds**. Search by description, merchant, order number, carrier, or tracking number. Select the overdue subtotal to focus on overdue parcels.

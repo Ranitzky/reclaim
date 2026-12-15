@@ -2,6 +2,8 @@ export const words = {
   returns: ["Returns", "Retouren"],
   archive: ["Archive", "Archiv"],
   settings: ["Settings", "Einstellungen"],
+  updateAvailable: ["Update available", "Update verfügbar"],
+  updateInstructions: ["Update instructions", "Zur Update-Anleitung"],
   new: ["New return", "Retoure erfassen"],
   first: ["Record your first return", "Erste Retoure erfassen"],
   empty: ["No open returns", "Keine offenen Retouren"],

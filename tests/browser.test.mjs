@@ -241,6 +241,49 @@ test("cancel pending receipt scans and retry them when editing a saved return", 
   await page.close();
 });
 
+test("show an update in the settings without resetting an open form", async () => {
+  const page = await browser.newPage({...devices["Pixel 7"], locale: "de-DE", baseURL: url});
+  const bootstrap = await page.request.get("/api/bootstrap");
+  if ((await bootstrap.json()).setup) {
+    await page.request.post("/api/setup", {data: {mode: "open"}});
+  }
+  await page.clock.install();
+  let available = false;
+  await page.route("**/api/update", route => route.fulfill({json: {available}}));
+  const initialCheck = page.waitForResponse("**/api/update");
+  await page.goto(url);
+  await initialCheck;
+  const gear = page.locator('[data-action="nav-settings"]');
+  assert.equal(await gear.getAttribute("aria-describedby"), null);
+  await gear.click();
+
+  const settings = page.locator("#settings-dialog");
+  const update = settings.locator(".update-notice");
+  const draft = settings.locator('[name="firstDays"]');
+  await settings.locator("#reminder-settings summary").click();
+  await draft.fill("13");
+  assert.equal(await update.isVisible(), false);
+  available = true;
+  await page.clock.fastForward(60_000);
+  await update.waitFor();
+  assert.match(await update.innerText(), /Update verfügbar/);
+  assert.equal(await update.getByRole("link", {name: "Zur Update-Anleitung"}).getAttribute("href"),
+    "https://github.com/Ranitzky/reclaim#update-reclaim");
+  assert.equal(await draft.inputValue(), "13");
+  assert.equal(await settings.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth), true);
+  await page.keyboard.press("Escape");
+  assert.equal(await gear.getAttribute("aria-describedby"), "settings-update-description");
+  assert.equal(await gear.evaluate(button => getComputedStyle(button, "::after").width), "7px");
+
+  available = false;
+  await gear.click();
+  await update.waitFor();
+  await page.clock.fastForward(60_000);
+  await update.waitFor({state: "hidden"});
+  assert.equal(await gear.getAttribute("aria-describedby"), null);
+  await page.close();
+});
+
 test("keep the return list in place while using the settings overlay", async () => {
   const page = await browser.newPage({locale: "de-DE", baseURL: url, viewport: {width: 1280, height: 900}});
   page.setDefaultTimeout(7500);
