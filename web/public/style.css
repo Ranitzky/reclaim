@@ -121,17 +121,24 @@ small { display: block; font-size: .79rem; }
 .nav-link[aria-current]::after {
   content: ""; position: absolute; inset: auto 2px 3px; height: 2px; background: currentColor;
 }
-.nav-link[data-action="nav-settings"] { min-width: 30px; font-size: 1rem; }
-.nav-link[aria-describedby="settings-update-description"]::after {
-  content: ""; position: absolute; inset-block-start: 7px; inset-inline-end: 1px;
+.header-actions { display: flex; align-items: center; justify-self: end; gap: 8px; min-width: 0; }
+.settings-button {
+  position: relative; flex: none; display: grid; place-items: center;
+  width: 44px; height: 44px; padding: 0; color: var(--ink);
+  border: 1px solid var(--line); border-radius: 11px; background: transparent;
+}
+.settings-button:hover, .settings-button:focus-visible { background: var(--raised); }
+.settings-button svg { width: 1.25rem; height: 1.25rem; }
+.settings-button[aria-describedby="settings-update-description"]::after {
+  content: ""; position: absolute; inset-block-start: 4px; inset-inline-end: 4px;
   width: 7px; height: 7px; border-radius: 50%; background: var(--accent-text);
 }
-.create { justify-self: end; min-height: 41px; font-size: .83rem; white-space: nowrap; }
+.create { min-height: 41px; font-size: .83rem; white-space: nowrap; }
 .create span { font-size: 1.2rem; line-height: .8; font-weight: 500; }
 .workspace { padding-block: clamp(17px, 2.8vw, 33px) clamp(23px, 3.5vw, 38px); }
-.page-header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 19px; }
+.page-header { display: grid; grid-template-columns: minmax(0, 1fr) 199px; align-items: center; gap: 12px; margin-bottom: 19px; }
 .search {
-  flex: 0 1 199px; display: flex; align-items: center; gap: 9px; min-width: 0;
+  display: flex; align-items: center; gap: 9px; min-width: 0;
   min-height: 36px; padding-inline: 9px; border-bottom: 1px solid var(--line); color: var(--muted);
 }
 .search-icon { position: relative; width: 11px; height: 11px; flex: none; border: 1px solid currentColor; border-radius: 50%; }
@@ -330,14 +337,14 @@ dd { margin: 3px 0 0; font-size: .87rem; overflow-wrap: anywhere; }
   .quiet-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 520px) {
-  .header-content { grid-template-columns: 1fr auto; gap: 4px 8px; padding: 9px 12px 4px; }
+  .header-content { grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; padding: 9px 12px 4px; }
   .site-header nav { grid-row: 2; grid-column: 1 / -1; gap: 14px; }
   .brand { font-size: 1.38rem; }
   .create { min-height: 37px; font-size: .78rem; padding-inline: 8px; }
   .workspace { padding-inline: 12px; }
-  .page-header { margin-bottom: 13px; }
+  .page-header { grid-template-columns: 1fr; gap: 8px; margin-bottom: 13px; }
   .page-header h1 { font-size: clamp(2.55rem, 9.5vw, 3.75rem); }
-  .search { flex-basis: 134px; gap: 7px; padding-inline: 7px; }
+  .search { gap: 7px; padding-inline: 7px; }
   .focus-area { grid-template-columns: 1fr; gap: 16px; }
   .refund-receipt { min-height: 155px; padding: 12px 13px 15px; }
   .receipt-total { margin: 7px 0 3px; font-size: 2.65rem; }
@@ -353,6 +360,7 @@ dd { margin: 3px 0 0; font-size: .87rem; overflow-wrap: anywhere; }
   .dialog-head { padding: 12px 15px; }
 }
 @media (max-width: 360px) {
+  .create { white-space: normal; }
   .fields-two { gap: 7px; }
   .receipt-head h2, .receipt-footer { font-size: .73rem; }
 }

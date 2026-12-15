@@ -128,7 +128,7 @@ test("prefill shipping details from a receipt and preserve manual edits", async 
     json: {carrier: "DHL", tracking: "001234567890"},
   }));
   await page.goto(url);
-  await page.getByRole("button", {name: "Retoure erfassen", exact: true}).first().click();
+  await page.getByRole("button", {name: "Retoure erfassen", exact: true}).click();
   const editor = page.getByRole("dialog");
   await editor.getByLabel("Beleg fotografieren").setInputFiles({
     name: "Einlieferungsbeleg.jpg", mimeType: "image/jpeg", buffer: Buffer.from("receipt"),
@@ -242,7 +242,7 @@ test("cancel pending receipt scans and retry them when editing a saved return", 
 });
 
 test("show an update in the settings without resetting an open form", async () => {
-  const page = await browser.newPage({...devices["Pixel 7"], locale: "de-DE", baseURL: url});
+  const page = await browser.newPage({...devices["Pixel 7"], viewport: {width: 290, height: 800}, locale: "de-DE", baseURL: url});
   const bootstrap = await page.request.get("/api/bootstrap");
   if ((await bootstrap.json()).setup) {
     await page.request.post("/api/setup", {data: {mode: "open"}});
@@ -253,9 +253,20 @@ test("show an update in the settings without resetting an open form", async () =
   const initialCheck = page.waitForResponse("**/api/update");
   await page.goto(url);
   await initialCheck;
-  const gear = page.locator('[data-action="nav-settings"]');
-  assert.equal(await gear.getAttribute("aria-describedby"), null);
-  await gear.click();
+  const header = page.getByRole("banner");
+  const settingsButton = header.getByRole("button", {name: "Einstellungen"});
+  const create = header.getByRole("button", {name: "Retoure erfassen", exact: true});
+  await settingsButton.waitFor();
+  const settingsBounds = await settingsButton.boundingBox();
+  const navBounds = await header.getByRole("navigation").boundingBox();
+  const createBounds = await create.boundingBox();
+  assert.ok(createBounds.x + createBounds.width < settingsBounds.x);
+  assert.ok(Math.abs(createBounds.y + createBounds.height / 2 - settingsBounds.y - settingsBounds.height / 2) < 1);
+  assert.ok(settingsBounds.y + settingsBounds.height <= navBounds.y);
+  assert.ok(Math.abs(settingsBounds.x + settingsBounds.width - navBounds.x - navBounds.width) < 1);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  assert.equal(await settingsButton.getAttribute("aria-describedby"), null);
+  await settingsButton.click();
 
   const settings = page.locator("#settings-dialog");
   const update = settings.locator(".update-notice");
@@ -272,15 +283,15 @@ test("show an update in the settings without resetting an open form", async () =
   assert.equal(await draft.inputValue(), "13");
   assert.equal(await settings.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth), true);
   await page.keyboard.press("Escape");
-  assert.equal(await gear.getAttribute("aria-describedby"), "settings-update-description");
-  assert.equal(await gear.evaluate(button => getComputedStyle(button, "::after").width), "7px");
+  assert.equal(await settingsButton.getAttribute("aria-describedby"), "settings-update-description");
+  assert.equal(await settingsButton.evaluate(button => getComputedStyle(button, "::after").width), "7px");
 
   available = false;
-  await gear.click();
+  await settingsButton.click();
   await update.waitFor();
   await page.clock.fastForward(60_000);
   await update.waitFor({state: "hidden"});
-  assert.equal(await gear.getAttribute("aria-describedby"), null);
+  assert.equal(await settingsButton.getAttribute("aria-describedby"), null);
   await page.close();
 });
 
@@ -305,7 +316,7 @@ test("keep the return list in place while using the settings overlay", async () 
   const channels = settings.locator("#channels");
   const data = settings.locator("#settings-data");
   const tokens = settings.locator("#settings-tokens");
-  await page.locator("nav").getByRole("button", {name: "Einstellungen", exact: true}).click();
+  await page.getByRole("banner").getByRole("button", {name: "Einstellungen", exact: true}).click();
   await settings.getByRole("heading", {name: "Einstellungen", exact: true}).waitFor();
   assert.equal(await settings.locator("details[open]").count(), 0);
   assert.equal(await settings.getByRole("button", {name: "Speichern", exact: true}).count(), 0);
@@ -470,7 +481,7 @@ test("switch appearance immediately, persist it, and follow the system again", a
   const favicon = page.locator('link[rel="icon"]');
   const themeColor = page.locator('meta[name="theme-color"]');
   async function openSettings() {
-    await page.locator("nav").getByRole("button", {name: /^(Einstellungen|Settings)$/}).click();
+    await page.getByRole("banner").getByRole("button", {name: /^(Einstellungen|Settings)$/}).click();
     await appearance.waitFor();
     assert.equal(await page.locator("#settings-dialog").evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth), true);
   }
