@@ -24,18 +24,22 @@ The container runs as UID/GID 10001 and stores everything in `/data`. The Compos
 
 Pushes to `main` and `v*` tags build and publish multi-architecture images (`linux/amd64`, `linux/arm64`) to `ghcr.io/ranitzky/reclaim`.
 
-Create the persistent appdata directory with Unraid's default `nobody:users` (`99:100`) ownership before starting the container (prefer a cache-only/exclusive `appdata` share or `/mnt/cache/appdata/reclaim` for SQLite WAL performance):
+Unraid Compose defaults to `nobody:users` (`99:100`). Set **Extra Parameters** in the [Unraid template](https://github.com/Ranitzky/unraid-docker-templates/blob/main/templates/reclaim.xml) to `--user=99:100` to use the same identity. The template's **App Data** path and Compose's `RECLAIM_DATA_DIR` both map the host directory to `/data` in the container.
+
+For a new installation using the default IDs, prepare the appdata directory before starting Reclaim. Prefer a cache-only/exclusive `appdata` share or `/mnt/cache/appdata/reclaim` for SQLite WAL performance.
 
 ```sh
 mkdir -p /mnt/user/appdata/reclaim && chown 99:100 /mnt/user/appdata/reclaim
 ```
 
-Then deploy `compose.unraid.yaml` with `.env` (copied from `.env.example`) via the Unraid **Compose Manager** plugin or over SSH:
+Install the template in Unraid or deploy `compose.unraid.yaml` with `.env` via Unraid **Compose Manager** or SSH.
 
 ```sh
 cp .env.example .env
 docker compose -f compose.unraid.yaml up -d
 ```
+
+When switching between Compose and the template, stop the existing container first. Use the same host directory and the same UID and GID as the previous container so Reclaim can still write the SQLite database and receipts. For a Compose installation with custom `PUID` and `PGID`, set the matching `--user=UID:GID` in the template's **Advanced View**. For an older template installation using the image's `10001:10001` default, keep that identity in **Extra Parameters** or set `PUID=10001` and `PGID=10001` when switching to Compose.
 
 ### Update Reclaim
 
