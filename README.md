@@ -39,7 +39,7 @@ docker compose -f compose.unraid.yaml up -d
 
 ### Update Reclaim
 
-Official images with a published build revision check GitHub Container Registry at startup and every six hours. If `latest` points to a different build, a dot appears on the Settings gear. Open Settings to find **Update available** and a link to this guide. The check fetches registry metadata. Local builds skip the check.
+Official images with a published build revision check GitHub Container Registry at startup and every six hours. If `latest` points to a different build, a dot appears on the Settings button. Open Settings to find **Update available** and a link to this guide. The check fetches registry metadata. Local builds skip the check.
 
 On Unraid, pull the image and recreate the container using your existing Compose configuration and data directory:
 
@@ -54,11 +54,11 @@ If you set `RECLAIM_TAG` to a specific build in `.env`, change it to the tag you
 
 The returns overview shows how much is outstanding and how much is overdue, grouped by currency. Overdue parcels appear under **Follow up now**. The remaining parcels show their next reminder under **Awaiting refunds**. Search by description, merchant, order number, carrier, or tracking number. Select the overdue subtotal to focus on overdue parcels.
 
-Open **Settings** with the gear in the header. The overlay keeps your current list and search in place. Language applies as soon as you select it and is saved on the server. Expand **Reminders** to change the schedule and save it there. Channel setup, access settings, ZIP preview, and token actions open within the same overlay. Use **Back** to return to the expanded section.
+Open **Settings** using the sliders icon in the top-right corner of the header. The overlay keeps your current list and search in place. Language applies as soon as you select it and is saved on the server. Expand **Reminders** to change the schedule and save it there. Channel setup, access settings, ZIP preview, and token actions open within the same overlay. Use **Back** to return to the expanded section.
 
 Choose Light, Dark, or System setting in the overlay. The choice applies immediately and is saved in this browser. Reclaim follows the device by default. Light mode uses the landing page's lime accent. Dark mode uses violet surfaces and an apricot accent. The app header, favicon, and home screen icon use the landing page's return arrow.
 
-- Create a return with a short description. Reclaim defaults to today's drop-off date. Add the date printed on the receipt if you log the parcel later.
+- Select **New return** to the left of **Settings** in the header and enter a short description. Reclaim defaults to today's drop-off date. Add the date printed on the receipt if you log the parcel later.
 - Photograph the receipt, upload images or PDFs, or reuse a receipt already attached to another parcel. Each file can be up to 20 MiB and each upload up to 100 MiB. If your phone has no connection to Reclaim, use its camera and upload the photo later.
 - When creating a return with one JPEG or PNG receipt photo (up to 30 megapixels), Reclaim reads it on your server and fills in the tracking number and carrier when it finds a clear match. Carrier recognition covers DHL, Hermes, DPD, GLS and UPS. Review the suggested details before saving. You can always enter the details manually.
 - To fill in missing shipping details for a saved return, open **Edit return** and choose **Read receipt** under **More details**. Review the suggested values and save.

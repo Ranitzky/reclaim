@@ -305,12 +305,17 @@ function render() {
     <header class="site-header"><div class="header-content">${brand()}
       <nav aria-label="reclaim">${nav.map(key => `<button type="button" class="nav-link" data-action="nav-${key}" ${page === key ? 'aria-current="page"' : ""}>
         ${t(key === "open" ? "returns" : key)}
-      </button>`).join("")}
-        <button type="button" class="nav-link" data-action="nav-settings" aria-haspopup="dialog" aria-controls="settings-dialog" aria-label="${t("settings")}" title="${t("settings")}">
-          <span aria-hidden="true">⚙</span><span id="settings-update-description" hidden>${t("updateAvailable")}</span>
+      </button>`).join("")}</nav>
+      <div class="header-actions">
+        <button type="button" class="primary create" data-action="new"><span aria-hidden="true">+</span> ${t("new")}</button>
+        <button type="button" class="settings-button" data-action="nav-settings" aria-haspopup="dialog" aria-controls="settings-dialog" aria-label="${t("settings")}" title="${t("settings")}">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round">
+            <path d="M5 3v18M12 3v18M19 3v18" stroke-width="2.5"/>
+            <path d="M5 7h.01M12 15h.01M19 11h.01" stroke-width="5"/>
+          </svg>
+          <span id="settings-update-description" hidden>${t("updateAvailable")}</span>
         </button>
-      </nav>
-      <button type="button" class="primary create" data-action="new"><span aria-hidden="true">+</span> ${t("new")}</button>
+      </div>
     </div></header>
     <main class="workspace">
       <header class="page-header"><h1>${title}</h1>
