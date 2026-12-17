@@ -50,6 +50,7 @@ test("capture mobile receipts, track a partial payment and archive the full refu
   page.setDefaultTimeout(7500);
   const failures = [];
   page.on("pageerror", error => failures.push(error.message));
+  await page.clock.install();
   await page.goto(url);
   await page.getByRole("heading", {name: "Reclaim einrichten"}).waitFor();
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
@@ -82,6 +83,18 @@ test("capture mobile receipts, track a partial payment and archive the full refu
   await editor.getByRole("button", {name: "Speichern", exact: true}).click();
   const returnRow = page.getByRole("button", {name: /Winterjacke/});
   await returnRow.waitFor();
+  const toast = page.locator("#toast");
+  const saveNotice = toast.getByText("Gespeichert", {exact: true});
+  const fade = await saveNotice.evaluate(element => {
+    const [animation] = element.getAnimations();
+    const {delay, duration} = animation.effect.getComputedTiming();
+    animation.currentTime = delay + duration / 2;
+    return {delay, opacity: Number(getComputedStyle(element).opacity)};
+  });
+  assert.equal(fade.delay, 3000);
+  assert.ok(fade.opacity > 0 && fade.opacity < 1, "The save toast should fade out");
+  await saveNotice.waitFor({state: "detached"});
+  assert.equal(await toast.isVisible(), false);
   assert.match(await returnRow.innerText(), /fällig/i);
   assert.match(await page.locator(".receipt-total").innerText(), /100,00/);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -99,6 +112,10 @@ test("capture mobile receipts, track a partial payment and archive the full refu
   await editor.getByLabel("Betrag", {exact: true}).fill("60");
   await editor.getByRole("button", {name: "Speichern", exact: true}).click();
   await editor.getByText(/40,00/).waitFor();
+  const paymentStatus = editor.getByRole("status").filter({hasText: "Gespeichert"});
+  await paymentStatus.waitFor();
+  await page.clock.runFor(3000);
+  assert.equal(await paymentStatus.isVisible(), false, "The payment confirmation should disappear after 3 seconds");
   assert.match(await page.locator(".due-card").filter({hasText: "Winterjacke"}).innerText(), /60,00.*erhalten/);
   assert.match(await page.locator(".receipt-total").innerText(), /40,00/);
   await editor.getByRole("button", {name: "Erinnerungen", exact: true}).click();

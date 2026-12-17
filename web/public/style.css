@@ -329,7 +329,19 @@ dd { margin: 3px 0 0; font-size: .87rem; overflow-wrap: anywhere; }
 .channel-list li { padding: 7px 0; }
 .import-conflict dl { display: grid; gap: 7px; margin-top: 10px; }
 #toast { position: fixed; z-index: 2; bottom: 20px; left: 50%; transform: translateX(-50%); pointer-events: none; }
-#toast.visible { background: var(--accent); color: var(--accent-ink); padding: 11px 15px; border-radius: 9px; box-shadow: 0 4px 20px var(--toast-shadow); }
+#toast > span {
+  display: block;
+  background: var(--accent);
+  color: var(--accent-ink);
+  padding: 11px 15px;
+  border-radius: 9px;
+  box-shadow: 0 4px 20px var(--toast-shadow);
+  animation: toast-fade-out 200ms ease-out 3s forwards;
+}
+@keyframes toast-fade-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  #toast > span { animation-duration: 0s; }
+}
 @media (max-width: 690px) {
   .focus-area { grid-template-columns: minmax(160px, .71fr) minmax(0, 1fr); gap: 11px; }
   .receipt-total { font-size: clamp(2rem, 5.8vw, 2.75rem); }
