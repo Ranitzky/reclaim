@@ -20,7 +20,7 @@ let tokens: Token[] = [];
 let page: "open" | "archive" = "open";
 let onlyDue = false;
 let query = "";
-let toastTimer: ReturnType<typeof setTimeout>;
+let dialogNoticeTimer: ReturnType<typeof setTimeout>;
 let trigger: HTMLElement | null = null;
 let disposeDialogContent: (() => void) | undefined;
 let settingsTrigger: HTMLElement | null = null;
@@ -59,19 +59,21 @@ async function api<T>(url: string, method = "GET", data?: object, revision?: str
 }
 
 function notice(message: string) {
-  clearTimeout(toastTimer);
+  clearTimeout(dialogNoticeTimer);
   const activeSettings = settingsOverview.hidden ? settingsDetail : settingsOverview;
   const activeDialog = dialog.open ? dialog : settingsDialog.open ? activeSettings : null;
-  const inside = activeDialog?.querySelector<HTMLElement>("[data-dialog-status]");
-  if (inside) {
-    toast.classList.remove("visible");
-    inside.textContent = message;
-    toastTimer = setTimeout(() => { inside.textContent = ""; }, 4500);
-  } else {
-    toast.textContent = message;
-    toast.classList.add("visible");
-    toastTimer = setTimeout(() => toast.classList.remove("visible"), 4500);
+  const status = activeDialog?.querySelector<HTMLElement>("[data-dialog-status]");
+  if (status) {
+    toast.replaceChildren();
+    status.textContent = message;
+    dialogNoticeTimer = setTimeout(() => { status.textContent = ""; }, 3000);
+    return;
   }
+
+  const content = document.createElement("span");
+  content.textContent = message;
+  content.addEventListener("animationend", () => content.remove(), {once: true});
+  toast.replaceChildren(content);
 }
 
 function showError(error: unknown, element = root.querySelector(".error") ?? toast) {

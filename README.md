@@ -59,6 +59,7 @@ Open **Settings** using the sliders icon in the top-right corner of the header. 
 Choose Light, Dark, or System setting in the overlay. The choice applies immediately and is saved in this browser. Reclaim follows the device by default. Light mode uses the landing page's lime accent. Dark mode uses violet surfaces and an apricot accent. The app header, favicon, and home screen icon use the landing page's return arrow.
 
 - Select **New return** to the left of **Settings** in the header and enter a short description. Reclaim defaults to today's drop-off date. Add the date printed on the receipt if you log the parcel later.
+- After you save a return, the confirmation fades out after three seconds.
 - Photograph the receipt, upload images or PDFs, or reuse a receipt already attached to another parcel. Each file can be up to 20 MiB and each upload up to 100 MiB. If your phone has no connection to Reclaim, use its camera and upload the photo later.
 - When creating a return with one JPEG or PNG receipt photo (up to 30 megapixels), Reclaim reads it on your server and fills in the tracking number and carrier when it finds a clear match. Carrier recognition covers DHL, Hermes, DPD, GLS and UPS. Review the suggested details before saving. You can always enter the details manually.
 - To fill in missing shipping details for a saved return, open **Edit return** and choose **Read receipt** under **More details**. Review the suggested values and save.
