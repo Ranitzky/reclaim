@@ -64,6 +64,7 @@ export const words = {
   description: ["Description", "Beschreibung"],
   example: ["e.g. Winter jacket", "z. B. Winterjacke"],
   merchant: ["Merchant", "Händler"],
+  merchantSuggestions: ["Merchant suggestions", "Händlervorschläge"],
   order: ["Order number", "Bestellnummer"],
   amount: ["Amount", "Betrag"],
   expected: ["Expected refund", "Erwartete Erstattung"],
