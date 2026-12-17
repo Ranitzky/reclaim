@@ -249,6 +249,14 @@ input[type="date"]::-webkit-date-and-time-value { text-align: start; margin: 0; 
 input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 textarea { resize: vertical; }
 .fields-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.merchant-suggestions {
+  position: fixed; z-index: 2;
+  max-height: min(16rem, var(--available-height)); overflow: auto; overscroll-behavior: contain;
+  padding: 3px; list-style: none; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--paper); box-shadow: 0 6px 18px var(--dialog-shadow);
+}
+.merchant-suggestions li { min-height: 44px; padding: .6rem .5rem; border-radius: 5px; cursor: pointer; overflow-wrap: anywhere; }
+.merchant-suggestions li:hover, .merchant-suggestions [aria-selected="true"] { background: var(--tint); }
 .choices, .import-conflict { border: 1px solid var(--line); border-radius: 9px; padding: 10px; margin: 0; min-width: 0; }
 .choices label, .check { display: flex; align-items: baseline; gap: 5px; font-size: .88rem; }
 .choices label + label { margin-top: 8px; }

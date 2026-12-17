@@ -517,3 +517,189 @@ test("switch appearance immediately, persist it, and follow the system again", a
   await expectTheme("light");
   await page.close();
 });
+
+test("suggest saved merchants while keeping the return editor free text", async t => {
+  const page = await browser.newPage({...devices["Pixel 7"], locale: "de-DE", baseURL: url});
+  t.after(() => page.close());
+  page.setDefaultTimeout(7500);
+  const bootstrap = await (await page.request.get("/api/bootstrap")).json();
+  if (bootstrap.setup) await page.request.post("/api/setup", {data: {mode: "open"}});
+
+  const fixtures = [
+    [" AutoTest ", "2025-01-01"], ["AutoTest", "2025-01-02"], ["AUTOTEST", "2025-01-03"],
+    ["AutoTest Markt", "2025-01-01"], ["AUTOTEST MARKT", "2025-01-02"], ["AutoTest Zentrale"],
+    ["A AutoTest"], ["Ä AutoTest"], ["B AutoTest"], ["Laden Nähwerkstatt"],
+  ];
+  let originalParcelID;
+  for (const [index, [merchant, shipped]] of fixtures.entries()) {
+    const response = await page.request.post("/api/parcels", {data: {description: `Autocomplete ${index}`, merchant, shipped}});
+    assert.equal(response.status(), 201);
+    const {id} = await response.json();
+    if (index === 0) originalParcelID = id;
+    if (merchant === "A AutoTest") {
+      const archived = await page.request.post(`/api/parcels/${id}/state`, {data: {state: "waived"}});
+      assert.equal(archived.status(), 200);
+    }
+  }
+
+  await page.goto(url);
+  const newReturn = page.getByRole("button", {name: "Retoure erfassen", exact: true});
+  await newReturn.click();
+  const editor = page.getByRole("dialog");
+  const merchant = editor.getByRole("combobox", {name: "Händler", exact: true});
+  const list = editor.getByRole("listbox", {name: "Händlervorschläge", exact: true});
+  const options = list.getByRole("option");
+  const editorLayout = () => editor.evaluate(dialog => {
+    const elements = [dialog, ...dialog.querySelectorAll(".dialog-head, #parcel-merchant, .more, .dialog-actions")];
+    return elements.map(element => element.getBoundingClientRect().toJSON());
+  });
+  async function checkDropdown() {
+    const field = await merchant.boundingBox();
+    const popup = await list.boundingBox();
+    assert.ok(popup.y >= field.y + field.height && popup.y < field.y + field.height + 10);
+    assert.ok(Math.abs(popup.x - field.x) < 1 && Math.abs(popup.width - field.width) < 1);
+    assert.ok(popup.y + popup.height <= page.viewportSize().height);
+  }
+  await page.evaluate(() => document.fonts.ready);
+  await merchant.focus();
+  const initialLayout = await editorLayout();
+  assert.equal(await list.isVisible(), false);
+  await merchant.press("a");
+  assert.equal(await list.isVisible(), true);
+  await checkDropdown();
+  assert.deepEqual(await editorLayout(), initialLayout, "opening suggestions keeps the form in place");
+  await merchant.pressSequentially("utotest m");
+  assert.equal(await options.count(), 1);
+  await checkDropdown();
+  assert.deepEqual(await editorLayout(), initialLayout, "filtering suggestions keeps the form in place");
+  await merchant.clear();
+  assert.equal(await list.isVisible(), false);
+  assert.deepEqual(await editorLayout(), initialLayout, "clearing suggestions keeps the form in place");
+  await merchant.fill("AuToTeSt");
+  assert.deepEqual(await options.allTextContents(), ["AutoTest", "AUTOTEST MARKT", "AutoTest Zentrale", "A AutoTest", "Ä AutoTest"]);
+  assert.equal(await options.last().evaluate(option => {
+    const {x, y, width, height} = option.getBoundingClientRect();
+    return option.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  }), true);
+  await list.click({position: {x: 2, y: 2}});
+  assert.equal(await list.isVisible(), true);
+  assert.equal(await merchant.evaluate(field => field === document.activeElement), true);
+  await merchant.press("ArrowUp");
+  assert.equal(await merchant.getAttribute("aria-activedescendant"), await options.last().getAttribute("id"));
+  assert.deepEqual(await editorLayout(), initialLayout, "navigating suggestions keeps the form in place");
+  for (let index = 0; index < 3; index++) await merchant.press("ArrowUp");
+  assert.equal(await merchant.getAttribute("aria-activedescendant"), await options.nth(1).getAttribute("id"));
+  await merchant.press("Enter");
+  assert.equal(await merchant.inputValue(), "AUTOTEST MARKT");
+  assert.equal(await list.isVisible(), false);
+  assert.deepEqual(await editorLayout(), initialLayout, "selecting a suggestion keeps the form in place");
+
+  await merchant.fill("autot");
+  await merchant.press("Escape");
+  assert.equal(await merchant.inputValue(), "autot");
+  assert.equal(await list.isVisible(), false);
+  const portrait = page.viewportSize();
+  await merchant.blur();
+  await page.setViewportSize({width: 667, height: 375});
+  await merchant.focus();
+  const landscapeLayout = await editorLayout();
+  await merchant.fill("autotest");
+  await checkDropdown();
+  assert.equal(await list.evaluate(menu => {
+    const first = menu.firstElementChild.getBoundingClientRect();
+    return first.bottom <= menu.getBoundingClientRect().bottom && menu.scrollHeight > menu.clientHeight;
+  }), true);
+  await merchant.press("ArrowUp");
+  assert.equal(await options.last().evaluate(option =>
+    option.getBoundingClientRect().bottom <= option.parentElement.getBoundingClientRect().bottom
+  ), true);
+  assert.deepEqual(await editorLayout(), landscapeLayout, "only the suggestion list scrolls during selection");
+  await merchant.press("Escape");
+  await page.setViewportSize(portrait);
+  await merchant.fill("autote");
+  await merchant.press("ArrowDown");
+  await merchant.press("Tab");
+  assert.equal(await merchant.inputValue(), "autote");
+  assert.equal(await list.isVisible(), false);
+  assert.equal(await editor.getByLabel("Erwartete Erstattung").evaluate(field => field === document.activeElement), true);
+
+  await merchant.fill("autotes");
+  await list.getByRole("option", {name: "A AutoTest", exact: true}).tap();
+  assert.equal(await merchant.inputValue(), "A AutoTest");
+  assert.equal(await list.isVisible(), false);
+  await editor.getByLabel("Beschreibung", {exact: true}).fill("Händler ergänzen");
+  await merchant.fill("Nähwerkstatt");
+  assert.deepEqual(await options.allTextContents(), ["Laden Nähwerkstatt"]);
+  const save = editor.getByRole("button", {name: "Speichern", exact: true});
+  await save.hover();
+  await page.mouse.down();
+  assert.deepEqual(await editorLayout(), initialLayout, "dismissing suggestions keeps the save button in place");
+  await page.mouse.up();
+
+  await page.getByRole("button", {name: /Händler ergänzen/}).click();
+  await editor.getByRole("button", {name: "Retoure bearbeiten"}).click();
+  assert.equal(await merchant.inputValue(), "Nähwerkstatt");
+  await merchant.focus();
+  const editLayout = await editorLayout();
+  assert.equal(await list.isVisible(), false);
+  await merchant.fill("näh");
+  assert.deepEqual(await options.allTextContents(), ["Nähwerkstatt", "Laden Nähwerkstatt"]);
+  await checkDropdown();
+  assert.deepEqual(await editorLayout(), editLayout, "suggestions keep the edit form in place");
+  await merchant.fill("autotest m");
+  await list.getByRole("option", {name: "AUTOTEST MARKT", exact: true}).click();
+  await save.click();
+  await editor.getByRole("button", {name: "Retoure bearbeiten"}).waitFor();
+  await editor.getByRole("button", {name: "Schließen", exact: true}).click();
+  await newReturn.click();
+  await merchant.fill("näh");
+  assert.deepEqual(await options.allTextContents(), ["Laden Nähwerkstatt"]);
+  await editor.getByRole("button", {name: "Abbrechen", exact: true}).click();
+  await editor.waitFor({state: "hidden"});
+
+  await page.getByRole("button", {name: /Autocomplete 0/}).click();
+  await editor.getByRole("button", {name: "Retoure bearbeiten"}).click();
+  await editor.getByLabel("Beschreibung", {exact: true}).fill("Autocomplete mit Leerzeichen");
+  await save.click();
+  await editor.getByRole("button", {name: "Retoure bearbeiten"}).waitFor();
+  const originalParcel = await (await page.request.get(`/api/parcels/${originalParcelID}`)).json();
+  assert.equal(originalParcel.merchant, " AutoTest ");
+  await editor.getByRole("button", {name: "Schließen", exact: true}).click();
+
+  const backup = await page.request.get("/api/export.zip");
+  assert.equal(backup.status(), 200);
+  await page.getByRole("button", {name: "Archiv", exact: true}).click();
+  const archived = page.getByRole("button", {name: /Autocomplete 6/});
+  await archived.click();
+  await editor.getByRole("button", {name: "Retoure löschen", exact: true}).click();
+  await editor.getByRole("button", {name: "Retoure löschen", exact: true}).click();
+  await archived.waitFor({state: "hidden"});
+  await newReturn.click();
+  await merchant.fill("a autotest");
+  assert.equal(await list.isVisible(), false);
+  await editor.getByRole("button", {name: "Abbrechen", exact: true}).click();
+  await editor.waitFor({state: "hidden"});
+
+  await page.getByRole("button", {name: "Einstellungen", exact: true}).click();
+  const settings = page.locator("#settings-dialog");
+  await settings.locator("#settings-data summary").click();
+  await settings.getByLabel("ZIP importieren", {exact: true}).setInputFiles({
+    name: "reclaim.zip", mimeType: "application/zip", buffer: await backup.body(),
+  });
+  await settings.getByRole("heading", {name: "Importvorschau"}).waitFor();
+  await settings.getByRole("button", {name: "ZIP importieren", exact: true}).click();
+  await settings.getByRole("link", {name: "ZIP exportieren"}).waitFor();
+  await page.keyboard.press("Escape");
+  await newReturn.click();
+  await editor.getByLabel("Beschreibung", {exact: true}).fill("Händler als Freitext");
+  await merchant.fill("a autotest");
+  assert.deepEqual(await options.allTextContents(), ["A AutoTest"]);
+  await merchant.press("Enter");
+  await page.getByRole("button", {name: /Händler als Freitext/}).click();
+  await editor.getByRole("button", {name: "Retoure bearbeiten"}).click();
+  assert.equal(await merchant.inputValue(), "a autotest");
+  await merchant.clear();
+  await save.click();
+  await editor.getByRole("button", {name: "Retoure bearbeiten"}).click();
+  assert.equal(await merchant.inputValue(), "");
+});

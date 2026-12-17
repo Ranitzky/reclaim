@@ -1,5 +1,6 @@
 import {appearanceOptions, getAppearance, logoURL, setAppearance} from "./appearance";
 import {words, type Word} from "./copy";
+import {setupMerchantAutocomplete} from "./merchant-autocomplete";
 import type {Attachment, Bootstrap, Channel, ImportResult, Parcel, Payment, Settings, Token} from "./types";
 
 const root = document.querySelector<HTMLDivElement>("#app")!;
@@ -616,7 +617,12 @@ function showEditor(p?: Parcel) {
   modal(t(p ? "edit" : "new"), `<form class="stack">
     ${p ? "" : attachmentPicker(true)}
     ${input("description", "description", p?.description, `required maxlength="200" placeholder="${t("example")}"`)}
-    <div class="fields-two">${input("merchant", "merchant", p?.merchant, 'maxlength="200"')}
+    <div class="fields-two"><div class="field">
+      <label for="parcel-merchant">${t("merchant")}</label>
+      <input id="parcel-merchant" name="merchant" value="${escape(p?.merchant)}" maxlength="200" autocomplete="off"
+        role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="merchant-suggestions">
+      <ul id="merchant-suggestions" class="merchant-suggestions" role="listbox" aria-label="${t("merchantSuggestions")}" tabindex="-1" hidden></ul>
+    </div>
       ${input("expected", "amount", numeric(p?.expected, curr), 'inputmode="decimal"')}</div>
     <details class="more" ${p ? "open" : ""}><summary>${t("optional")}</summary><div class="stack">
       <div class="fields-two">
@@ -641,9 +647,15 @@ function showEditor(p?: Parcel) {
   </form>`);
   click(dialog, "cancel", () => p ? showParcel(p) : dialog.close());
   const form = target<HTMLFormElement>(dialog, "form");
+  const merchant = target<HTMLInputElement>(form, "#parcel-merchant");
+  const originalMerchant = merchant.value;
+  const disposeMerchant = setupMerchantAutocomplete(merchant, target<HTMLUListElement>(form, "#merchant-suggestions"), items, lang());
   const carrier = target<HTMLSelectElement>(form, '[name="carrier"]');
   const scan = !p || receipts.length ? receiptAutofill(form, carrier) : undefined;
-  disposeDialogContent = scan?.abort;
+  disposeDialogContent = () => {
+    disposeMerchant();
+    scan?.abort();
+  };
   const append = p ? undefined : collectFiles(form, scan?.uploaded);
   for (const file of receipts) click(form, `scan-${file.id}`, () => scan?.saved(file.id));
   carrier.onchange = () => { target<HTMLElement>(form, "[data-custom]").hidden = carrier.value !== "other"; };
@@ -656,7 +668,8 @@ function showEditor(p?: Parcel) {
     const currency = formText(data, "currency");
     const first = formText(data, "firstDays");
     const details = {
-      description: formText(data, "description"), merchant: formText(data, "merchant"),
+      description: formText(data, "description"),
+      merchant: p && merchant.value === originalMerchant ? p.merchant : formText(data, "merchant"),
       expected: parseAmount(formText(data, "amount"), currency), currency,
       orderNumber: formText(data, "orderNumber"), carrier: carrier.value === "other" ? formText(data, "custom") : carrier.value,
       tracking: formText(data, "tracking"), trackingURL: formText(data, "trackingURL"), notes: formText(data, "notes"),
