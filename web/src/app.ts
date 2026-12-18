@@ -739,7 +739,7 @@ function showParcel(p: Parcel) {
     ${p.notes ? `<p class="preline">${escape(p.notes)}</p>` : ""}
     ${p.unspecifiedFinal ? `<p class="muted">${t("unknownFinal")}</p>` : ""}
     ${p.closeNote ? `<p class="preline">${escape(p.closeNote)}</p>` : ""}
-    <div class="button-row">${isOpen ? button("markRefunded", "refund", "primary") + button("closeWithout", "waive", "quiet") :
+    <div class="button-row${isOpen ? " refund-actions" : ""}">${isOpen ? button("markRefunded", "refund", "primary") + button("closeReturn", "waive", "secondary") :
       button("reopen", "reopen", "secondary")}
     </div>
     <section class="detail-section">
