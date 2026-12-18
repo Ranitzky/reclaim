@@ -102,6 +102,16 @@ test("capture mobile receipts, track a partial payment and archive the full refu
   if (process.env.RECLAIM_SCREENSHOT) await page.screenshot({path: process.env.RECLAIM_SCREENSHOT});
 
   await returnRow.click();
+  const confirmRefund = editor.getByRole("button", {name: "Erstattung bestätigen", exact: true});
+  const closeReturn = editor.getByRole("button", {name: "Retoure abschließen", exact: true});
+  const confirmBox = await confirmRefund.boundingBox();
+  const closeBox = await closeReturn.boundingBox();
+  assert.equal(confirmBox.y, closeBox.y, "Refund actions should share a row on mobile");
+  assert.equal(confirmBox.height, closeBox.height);
+  await closeReturn.click();
+  await editor.getByRole("heading", {name: "Ohne weitere Erstattung schließen"}).waitFor();
+  await editor.getByRole("button", {name: "Zurück", exact: true}).click();
+
   const tracking = editor.getByRole("link", {name: "Sendung verfolgen"});
   assert.match(await tracking.getAttribute("href"), /piececode=0012345$/);
   const receipt = editor.getByRole("link", {name: "Einlieferungsbeleg.png"});
@@ -121,7 +131,7 @@ test("capture mobile receipts, track a partial payment and archive the full refu
   await editor.getByRole("button", {name: "Erinnerungen", exact: true}).click();
   await editor.getByRole("button", {name: "Bis auf Weiteres pausieren"}).click();
   await editor.getByText("Erinnerungen pausiert").waitFor();
-  await editor.getByRole("button", {name: "Erstattung bestätigen", exact: true}).click();
+  await confirmRefund.click();
   await editor.getByRole("button", {name: /40,00.*erhalten und abschließen/}).click();
   await editor.getByRole("button", {name: "Retoure wieder öffnen"}).waitFor();
   await editor.getByRole("button", {name: "Schließen", exact: true}).click();

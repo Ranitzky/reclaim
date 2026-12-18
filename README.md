@@ -66,7 +66,7 @@ Choose Light, Dark, or System setting in the overlay. The choice applies immedia
 - Closing, cancelling, or saving the return editor stops any scan still in progress. Start another scan to fill empty shipping fields again.
 - Add a merchant, order number, expected refund, carrier or tracking number when available. Reclaim creates tracking links for DHL, Hermes, DPD, GLS and UPS. You can also paste a custom tracking link.
 - When creating or editing a return, type in the **Merchant** field to see up to five suggestions from your saved returns, including archived and imported returns. Names that start with what you type appear first. Choose a suggestion by clicking, tapping, or using the arrow keys and Enter. You can also enter a new name or leave the field blank.
-- Record partial payments with their dates. Reclaim subtracts them from the expected amount and keeps open totals separate by currency. Confirm the full refund once it arrives, or close the parcel with an optional note if you decide to accept a shortfall.
+- Record partial payments with their dates. Reclaim subtracts them from the expected amount and keeps open totals separate by currency. Select **Confirm refund** once the full refund arrives. To accept a shortfall, select **Close return** and confirm that you want to close it without a further refund. You can include a note.
 - Use the archive to find completed returns and reopen them.
 
 ## Reminders

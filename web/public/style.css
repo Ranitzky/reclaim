@@ -378,6 +378,8 @@ dd { margin: 3px 0 0; font-size: .87rem; overflow-wrap: anywhere; }
   dialog { max-height: 92dvh; }
   .dialog-body { padding: 15px; }
   .dialog-head { padding: 12px 15px; }
+  .refund-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  .refund-actions button { min-height: 44px; padding-inline: 8px; overflow-wrap: anywhere; }
 }
 @media (max-width: 360px) {
   .create { white-space: normal; }

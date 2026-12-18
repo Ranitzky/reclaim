@@ -108,6 +108,7 @@ export const words = {
   unknownFinal: ["Final payment amount unknown", "Betrag der letzten Zahlung unbekannt"],
   recorded: ["Recorded payments", "Erfasste Zahlungen"],
   recordFinal: ["Final payment amount (optional)", "Letzter Zahlungseingang (optional)"],
+  closeReturn: ["Close return", "Retoure abschließen"],
   closeWithout: ["Close without further refund", "Ohne weitere Erstattung schließen"],
   closeNote: ["Reason (optional)", "Grund (optional)"],
   completed: ["Completed", "Abgeschlossen"],
