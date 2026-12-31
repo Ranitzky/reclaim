@@ -22,7 +22,7 @@ The container runs as UID/GID 10001 and stores everything in `/data`. The Compos
 
 ### Unraid
 
-Pushes to `main` and `v*` tags build and publish multi-architecture images (`linux/amd64`, `linux/arm64`) to `ghcr.io/ranitzky/reclaim`.
+Release images for `linux/amd64` and `linux/arm64` are available from `ghcr.io/ranitzky/reclaim`. The Unraid stack follows `latest` by default. To pin a release, set `RECLAIM_TAG` in `.env` to its version tag. See [the changelog](CHANGELOG.md) for release notes.
 
 Create the persistent appdata directory with Unraid's default `nobody:users` (`99:100`) ownership before starting the container (prefer a cache-only/exclusive `appdata` share or `/mnt/cache/appdata/reclaim` for SQLite WAL performance):
 
@@ -41,7 +41,7 @@ docker compose -f compose.unraid.yaml up -d
 
 Official images with a published build revision check GitHub Container Registry at startup and every six hours. If `latest` points to a different build, a dot appears on the Settings button. Open Settings to find **Update available** and a link to this guide. The check fetches registry metadata. Local builds skip the check.
 
-On Unraid, pull the image and recreate the container using your existing Compose configuration and data directory:
+On Unraid, select **Update Stack** in Compose Manager or use the following commands. Keep your existing Compose configuration and data directory:
 
 ```sh
 docker compose -f compose.unraid.yaml pull
@@ -49,6 +49,39 @@ docker compose -f compose.unraid.yaml up -d
 ```
 
 If you set `RECLAIM_TAG` to a specific build in `.env`, change it to the tag you want to install before pulling.
+
+### Publish a release
+
+GitHub Actions runs the Go, TypeScript, Playwright, Compose, and Docker startup checks. A push of a `v*` tag publishes only after all checks pass. The version tag and `latest` point to the same multi-architecture image. Each release also includes short and full commit SHA tags. The app uses the full SHA tag to detect updates.
+
+Prepare the version's notes in [CHANGELOG.md](CHANGELOG.md) and merge them into `main`. From an up-to-date `main` checkout, run the Go and Playwright tests:
+
+```sh
+npm ci && npm test && npm run test:e2e
+```
+
+After the tests pass, push an annotated version tag. For example, for `v0.1.0`:
+
+```sh
+git tag -a v0.1.0 -m 'Reclaim v0.1.0'
+git push origin refs/tags/v0.1.0
+```
+
+Wait for the **publish** job and confirm that the version tag and `latest` have the same digest and include both architectures:
+
+```sh
+docker buildx imagetools inspect ghcr.io/ranitzky/reclaim:v0.1.0
+docker buildx imagetools inspect ghcr.io/ranitzky/reclaim:latest
+```
+
+Pull the published image and run the same startup check as CI:
+
+```sh
+docker pull ghcr.io/ranitzky/reclaim:v0.1.0
+sh tests/container.sh ghcr.io/ranitzky/reclaim:v0.1.0
+```
+
+Publish the GitHub release for the tag with the corresponding changelog entry once the startup check passes.
 
 ## Track a return
 
