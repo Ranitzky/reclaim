@@ -112,6 +112,7 @@ export const words = {
   closeWithout: ["Close without further refund", "Ohne weitere Erstattung schließen"],
   closeNote: ["Reason (optional)", "Grund (optional)"],
   completed: ["Completed", "Abgeschlossen"],
+  returnCompleted: ["Return completed", "Retoure abgeschlossen"],
   reminders: ["Reminders", "Erinnerungen"],
   remindOn: ["Remind me on", "Wieder erinnern am"],
   pause: ["Pause indefinitely", "Bis auf Weiteres pausieren"],
