@@ -38,7 +38,7 @@ npm run build && node --test --test-name-pattern='^capture mobile receipts' test
 
 If the sandbox blocks Go's build cache, set `GOCACHE` to a writable temporary directory. If `listen EPERM` blocks the E2E setup, rerun with local listener permission.
 
-Before pushing, run `npm test` and `npm run test:e2e`. CI also runs TypeScript checks, `go vet ./...`, and `go test -race ./...`. See [CI checks](.github/workflows/checks.yml).
+Before pushing, run `npm test` and `npm run test:e2e`. CI also runs TypeScript checks, `go vet ./...`, `go test -race ./...`, Compose validation, and a container smoke test. See [CI checks](.github/workflows/checks.yml) and the [release process](README.md#publish-a-release).
 
 ## Find the entry points
 
