@@ -353,6 +353,30 @@ test("show an update in the settings without resetting an open form", async () =
   await page.close();
 });
 
+test("keep notification time aligned with the time zone on mobile", async () => {
+  const page = await browser.newPage({...devices["iPhone 15"], locale: "en-GB", baseURL: url});
+  try {
+    const bootstrap = await page.request.get("/api/bootstrap");
+    if ((await bootstrap.json()).setup) {
+      await page.request.post("/api/setup", {data: {mode: "open"}});
+    }
+    await page.goto(url);
+    await page.locator('[data-action="nav-settings"]').click();
+    const reminders = page.locator("#reminder-settings");
+    await reminders.locator("summary").click();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+    const time = await reminders.locator('[name="hour"]').boundingBox();
+    const zone = await reminders.locator('[name="zone"]').boundingBox();
+    assert.equal(time.height, zone.height);
+    assert.equal(time.width, zone.width);
+    assert.equal(time.y, zone.y);
+    assert.ok(time.x + time.width < zone.x);
+  } finally {
+    await page.close();
+  }
+});
+
 test("keep the return list in place while using the settings overlay", async () => {
   const page = await browser.newPage({locale: "de-DE", baseURL: url, viewport: {width: 1280, height: 900}});
   page.setDefaultTimeout(7500);
