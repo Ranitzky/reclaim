@@ -827,10 +827,19 @@ function showClose(p: Parcel, state: "refunded" | "waived") {
     <p class="error" role="alert"></p><footer class="dialog-actions">${button("back", "back", "quiet")}
     ${!waived && balance ? `<button class="primary" type="submit">${escape(amount(balance, p.currency))} ${t("bookBalance")}</button>` : submit(label)}</footer></form>`);
   click(dialog, "back", () => showParcel(p));
-  formSubmit(target<HTMLFormElement>(dialog, "form"), data => changeParcel(p, "/state", "POST", {
-    state, note: formText(data, "note"), amount: parseAmount(formText(data, "amount"), p.currency),
-    bookBalance: !waived && balance !== null,
-  }));
+  formSubmit(target<HTMLFormElement>(dialog, "form"), async data => {
+    await api(parcelURL(p) + "/state", "POST", {
+      state, note: formText(data, "note"), amount: parseAmount(formText(data, "amount"), p.currency),
+      bookBalance: !waived && balance !== null,
+    }, p.revision);
+    page = "open";
+    query = "";
+    onlyDue = false;
+    await refresh();
+    dialog.close();
+    target<HTMLElement>(root, '[data-action="nav-open"]').focus();
+    notice(t("returnCompleted"));
+  });
 }
 
 function showReminder(p: Parcel) {

@@ -133,8 +133,10 @@ test("capture mobile receipts, track a partial payment and archive the full refu
   await editor.getByText("Erinnerungen pausiert").waitFor();
   await confirmRefund.click();
   await editor.getByRole("button", {name: /40,00.*erhalten und abschließen/}).click();
-  await editor.getByRole("button", {name: "Retoure wieder öffnen"}).waitFor();
-  await editor.getByRole("button", {name: "Schließen", exact: true}).click();
+  await editor.waitFor({state: "hidden"});
+  await toast.getByText("Retoure abgeschlossen", {exact: true}).waitFor();
+  await page.getByRole("heading", {name: "Retouren", exact: true}).waitFor();
+  assert.equal(await returnRow.count(), 0);
   await page.getByRole("button", {name: "Archiv", exact: true}).click();
   await page.getByRole("searchbox").fill("keine passende retoure");
   await page.getByRole("heading", {name: "Keine passenden Retouren"}).waitFor();
@@ -142,6 +144,35 @@ test("capture mobile receipts, track a partial payment and archive the full refu
   await returnRow.waitFor();
   assert.match(await returnRow.innerText(), /Erstattet/);
   assert.deepEqual(failures, []);
+  await page.close();
+});
+
+test("return to the main view after closing without a further refund", async () => {
+  const page = await browser.newPage({locale: "en-US", baseURL: url});
+  const bootstrap = await page.request.get("/api/bootstrap");
+  if ((await bootstrap.json()).setup) {
+    await page.request.post("/api/setup", {data: {mode: "open"}});
+  }
+  const description = "Shoes with a refund shortfall";
+  const created = await page.request.post("/api/parcels", {
+    multipart: {parcel: JSON.stringify({description, expected: 2000})},
+  });
+  assert.equal(created.status(), 201);
+  await page.goto(url);
+  const search = page.getByRole("searchbox");
+  await search.fill(description);
+  const row = page.getByRole("button", {name: new RegExp(description)});
+  await row.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", {name: "Close return", exact: true}).click();
+  await dialog.getByRole("button", {name: "Close without further refund", exact: true}).click();
+  await dialog.waitFor({state: "hidden"});
+  await page.locator("#toast").getByText("Return completed", {exact: true}).waitFor();
+  assert.equal(await search.inputValue(), "");
+  assert.equal(await row.count(), 0);
+  await page.getByRole("button", {name: "Archive", exact: true}).click();
+  await row.waitFor();
+  assert.match(await row.innerText(), /Closed with no further refund/);
   await page.close();
 });
 
